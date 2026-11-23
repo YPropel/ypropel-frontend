@@ -23,6 +23,8 @@ type Member = {
   volunteering_work?: string;
   projects_completed?: string;
   photo_url?: string;
+  open_to_opportunities?: boolean;
+  pipeline_opt_in?: boolean;
 };
 
 type StandardMajor = {
@@ -49,6 +51,10 @@ function EditMemberForm({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+
+  // Active company pipeline & opportunity opt-in toggles
+  const [openToOpportunities, setOpenToOpportunities] = useState<boolean>(true);
+  const [pipelineOptIn, setPipelineOptIn] = useState<boolean>(true);
 
   const [countries, setCountries] = useState<string[]>([]);
   const [states, setStates] = useState<StateType[]>([]);
@@ -139,6 +145,8 @@ function EditMemberForm({
         setSelectedCountry(data.country || "");
         setRawMemberState(data.state || ""); // store raw state string separately
         setSelectedCity(data.city || "");
+        setOpenToOpportunities(data.open_to_opportunities ?? true);
+        setPipelineOptIn(data.pipeline_opt_in ?? true);
       })
       .catch((err) => setError(err.message));
   }, [memberId]);
@@ -320,6 +328,8 @@ function EditMemberForm({
         experience_level: editableExperienceLevel,
         major: displayMajorText, // <== save editable major text
         photo_url,
+        open_to_opportunities: openToOpportunities,
+        pipeline_opt_in: pipelineOptIn,
       };
 
       const res = await apiFetch(`/users/${memberId}`, {
@@ -333,7 +343,7 @@ function EditMemberForm({
 
       if (!res.ok) {
         const text = await res.text();
-        throw new Error(`Update failed: ${res.status} - ${text}`);
+        throw new Error(`Update failed: ${res.status}\n${text}`);
       }
 
       const updatedData = await res.json();
@@ -360,7 +370,7 @@ function EditMemberForm({
 
       if (!res.ok) {
         const text = await res.text();
-        throw new Error(`Delete failed: ${res.status} - ${text}`);
+        throw new Error(`Delete failed: ${res.status}\n${text}`);
       }
 
       alert("Your account has been deleted.");
@@ -378,6 +388,87 @@ function EditMemberForm({
   return (
     <>
       <form onSubmit={handleSubmit} className="max-w-md mx-auto p-4 border rounded mt-10">
+        {/* Title: Why keeping your profile filled & updated matters for active company pipelines */}
+        <div className="mb-6 p-4 rounded-md bg-blue-50 border border-blue-200">
+          <h2 className="text-lg font-semibold text-gray-900">
+            Keep Your Profile Complete to Stay Matched in Active Company Pipelines
+          </h2>
+          <p className="text-sm text-gray-700 mt-1">
+            YPropel is shifting from one-off job boards to continuous company talent pipelines for
+            students and early-career professionals (0–5 years of experience). Keeping your skills,
+            education, experience level, and completed projects current helps the YPropel team and
+            partner employers match you to upcoming opportunities—even before a specific opening is
+            publicly posted.
+          </p>
+        </div>
+
+        {/* Toggle: Open to opportunities & company pipeline sharing */}
+        <div className="mb-6 p-4 rounded-md border border-gray-200 bg-gray-50 space-y-4">
+          <div className="flex items-start justify-between gap-4">
+            <div>
+              <span className="block text-sm font-medium text-gray-900">
+                Open to Receiving Opportunities
+              </span>
+              <span className="block text-xs text-gray-600 mt-0.5">
+                Let employers and the YPropel team know you want to stay in the loop for relevant
+                internships, entry-level roles, and early-career opportunities (0–5 years of
+                experience).
+              </span>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={openToOpportunities}
+              onClick={() => {
+                const next = !openToOpportunities;
+                setOpenToOpportunities(next);
+                setMember((prev) => (prev ? { ...prev, open_to_opportunities: next } : prev));
+              }}
+              className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors ${
+                openToOpportunities ? "bg-blue-600" : "bg-gray-300"
+              }`}
+            >
+              <span
+                className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow transition ${
+                  openToOpportunities ? "translate-x-5" : "translate-x-0"
+                }`}
+              />
+            </button>
+          </div>
+
+          <div className="border-t border-gray-200 pt-4 flex items-start justify-between gap-4">
+            <div>
+              <span className="block text-sm font-medium text-gray-900">
+                Include Me in Company Pipelines &amp; Share My Resume
+              </span>
+              <span className="block text-xs text-gray-600 mt-0.5">
+                Allow the YPropel team to include your profile in active company pipelines and
+                share your resume/profile details with partner employers recruiting students and
+                early-career talent (0–5 years of experience).
+              </span>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={pipelineOptIn}
+              onClick={() => {
+                const next = !pipelineOptIn;
+                setPipelineOptIn(next);
+                setMember((prev) => (prev ? { ...prev, pipeline_opt_in: next } : prev));
+              }}
+              className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors ${
+                pipelineOptIn ? "bg-blue-600" : "bg-gray-300"
+              }`}
+            >
+              <span
+                className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow transition ${
+                  pipelineOptIn ? "translate-x-5" : "translate-x-0"
+                }`}
+              />
+            </button>
+          </div>
+        </div>
+
         {/* Name */}
         <label className="block mb-2">
           Name:
