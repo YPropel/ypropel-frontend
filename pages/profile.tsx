@@ -25,6 +25,13 @@ type Member = {
   photo_url?: string;
   open_to_opportunities?: boolean;
   pipeline_opt_in?: boolean;
+  target_roles?: string[];
+  target_role_other?: string | null;
+};
+
+type JobCategory = {
+  id: number;
+  name: string;
 };
 
 type StandardMajor = {
@@ -56,6 +63,12 @@ function EditMemberForm({
   const [openToOpportunities, setOpenToOpportunities] = useState<boolean>(true);
   const [pipelineOptIn, setPipelineOptIn] = useState<boolean>(true);
 
+  // Job categories from your shared job category list + member selections
+  const [jobCategories, setJobCategories] = useState<JobCategory[]>([]);
+  const [selectedRoles, setSelectedRoles] = useState<string[]>([]);
+  const [showOtherRole, setShowOtherRole] = useState<boolean>(false);
+  const [otherRoleText, setOtherRoleText] = useState<string>("");
+
   const [countries, setCountries] = useState<string[]>([]);
   const [states, setStates] = useState<StateType[]>([]);
   const [cities, setCities] = useState<string[]>([]);
@@ -84,6 +97,17 @@ function EditMemberForm({
       .then((res) => res.json())
       .then(setStandardExperienceLevels)
       .catch(console.error);
+  }, []);
+
+  // Fetch job categories list used for jobs / company pipelines
+  useEffect(() => {
+    apiFetch("/job-categories")
+      .then((res) => {
+        if (!res.ok) throw new Error("Failed to fetch job categories");
+        return res.json();
+      })
+      .then((data: JobCategory[]) => setJobCategories(data))
+      .catch((err) => console.error("Job category fetch error:", err));
   }, []);
 
   // Fetch editable experience level value on member change
@@ -147,6 +171,9 @@ function EditMemberForm({
         setSelectedCity(data.city || "");
         setOpenToOpportunities(data.open_to_opportunities ?? true);
         setPipelineOptIn(data.pipeline_opt_in ?? true);
+        setSelectedRoles(Array.isArray(data.target_roles) ? data.target_roles : []);
+        setOtherRoleText(data.target_role_other || "");
+        setShowOtherRole(Boolean(data.target_role_other));
       })
       .catch((err) => setError(err.message));
   }, [memberId]);
@@ -274,26 +301,26 @@ function EditMemberForm({
     setMember((prev) => (prev ? { ...prev, major_id: null, major_other: val } : prev));
   }
 
-  function handleDisplayMajorTextChange(e: React.ChangeEvent<HTMLInputElement>) {
+  function handleRoleSelect(e: React.ChangeEvent<HTMLSelectElement>) {
     const val = e.target.value;
-    setDisplayMajorText(val);
+    if (!val) return;
 
-    const matched = standardMajors.find(
-      (m) => m.name.toLowerCase() === val.toLowerCase().trim()
-    );
-    if (matched) {
-      setSelectedMajorId(matched.id);
-      setOtherMajorText("");
-      setMember((prev) =>
-        prev ? { ...prev, major_id: matched.id, major_other: null, major: undefined } : prev
-      );
-    } else {
-      setSelectedMajorId("other");
-      setOtherMajorText(val);
-      setMember((prev) =>
-        prev ? { ...prev, major_id: null, major_other: val, major: undefined } : prev
-      );
+    if (val === "other") {
+      setShowOtherRole(true);
+      return;
     }
+
+    if (!selectedRoles.includes(val)) {
+      const updated = [...selectedRoles, val];
+      setSelectedRoles(updated);
+      setMember((prev) => (prev ? { ...prev, target_roles: updated } : prev));
+    }
+  }
+
+  function handleRemoveRole(roleName: string) {
+    const updated = selectedRoles.filter((r) => r !== roleName);
+    setSelectedRoles(updated);
+    setMember((prev) => (prev ? { ...prev, target_roles: updated } : prev));
   }
 
   async function uploadImageToCloudinary(file: File): Promise<string> {
@@ -330,6 +357,8 @@ function EditMemberForm({
         photo_url,
         open_to_opportunities: openToOpportunities,
         pipeline_opt_in: pipelineOptIn,
+        target_roles: selectedRoles,
+        target_role_other: showOtherRole ? otherRoleText.trim() || null : null,
       };
 
       const res = await apiFetch(`/users/${memberId}`, {
@@ -467,6 +496,71 @@ function EditMemberForm({
               />
             </button>
           </div>
+        </div>
+
+        {/* Job Categories / Pipeline Roles Multi-Select (from shared job categories list) */}
+        <div className="mb-4">
+          <label className="block mb-1 font-semibold">
+            Job Categories for Pipeline Matching &amp; Alerts:
+          </label>
+          <p className="text-xs text-gray-600 mb-2">
+            Pick one or more categories from YPropel&apos;s job list so we can alert you and match
+            you into active company pipelines.
+          </p>
+
+          <select
+            value=""
+            onChange={handleRoleSelect}
+            className="w-full p-2 border rounded"
+          >
+            <option value="">-- Select Job Category to Add --</option>
+            {jobCategories
+              .filter((cat) => !selectedRoles.includes(cat.name))
+              .map((cat) => (
+                <option key={cat.id} value={cat.name}>
+                  {cat.name}
+                </option>
+              ))}
+            <option value="other">Other (Specify)</option>
+          </select>
+
+          {selectedRoles.length > 0 && (
+            <div className="flex flex-wrap gap-2 mt-2">
+              {selectedRoles.map((roleName) => (
+                <span
+                  key={roleName}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-blue-100 text-blue-800"
+                >
+                  {roleName}
+                  <button
+                    type="button"
+                    onClick={() => handleRemoveRole(roleName)}
+                    className="text-blue-600 hover:text-blue-900 font-bold"
+                    aria-label={`Remove ${roleName}`}
+                  >
+                    ×
+                  </button>
+                </span>
+              ))}
+            </div>
+          )}
+
+          {showOtherRole && (
+            <div className="mt-2">
+              <input
+                type="text"
+                placeholder="Enter another role or category..."
+                value={otherRoleText}
+                onChange={(e) => {
+                  setOtherRoleText(e.target.value);
+                  setMember((prev) =>
+                    prev ? { ...prev, target_role_other: e.target.value } : prev
+                  );
+                }}
+                className="w-full p-2 border rounded text-sm"
+              />
+            </div>
+          )}
         </div>
 
         {/* Name */}
