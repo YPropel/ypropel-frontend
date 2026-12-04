@@ -33,12 +33,26 @@ type Member = {
   major?: string;
   major_id?: number | null;
   university?: string;
+  graduation_year?: number | null;
   title?: string;
   company?: string;
+  courses_completed?: string;
+  volunteering_work?: string;
+  projects_completed?: string;
+  country?: string;
+  state?: string;
+  city?: string;
   birthdate?: string;
 };
 
-// New helper component for expandable text
+const BEFORE_2015_VALUE = 2014;
+
+function formatGraduationYear(year?: number | null) {
+  if (!year) return null;
+  return Number(year) === BEFORE_2015_VALUE ? "Before 2015" : String(year);
+}
+
+// Helper component for expandable text
 function ExpandableText({ text }: { text: string }) {
   const [expanded, setExpanded] = useState(false);
   const maxLength = 100;
@@ -74,6 +88,7 @@ export default function MembersDirectory() {
   const [searchTerm, setSearchTerm] = useState("");
 
   const [chatWithMember, setChatWithMember] = useState<Member | null>(null);
+  const [viewingMember, setViewingMember] = useState<Member | null>(null);
 
   useEffect(() => {
     const token = localStorage.getItem("token");
@@ -214,49 +229,201 @@ export default function MembersDirectory() {
       {/* Members list */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
         {filteredMembers.length > 0 ? (
-          filteredMembers.map((member) => (
-            <div
-              key={member.id}
-              className="border rounded p-4 flex items-center gap-4 shadow"
-            >
-              <Avatar
-                name={member.name}
-                photoUrl={member.photo_url}
-                size={60}  // Smaller avatar size
-              />
-
-              <div className="flex-grow">
-                <h2 className="text-2xl font-bold text-[#001f3f]">{member.name}</h2> {/* Bigger name */}
-               {typeof member.title === "string" && member.title.trim() !== "" && (
-                 <p className="text-sm font-bold text-[#001f3f]">{member.title}</p>
-                )}
-
-                {(member.experience_level || member.major || member.university) && (
-                  <p className="text-sm text-gray-600">
-                    {[member.experience_level, member.major, member.university]
-                      .filter((val) => val && val.trim() !== "")
-                      .join(" | ")}
-                  </p>
-                )}
-                {member.skills && member.skills.trim() !== "" && (
-                  <ExpandableText text={member.skills} />
-                )}
-              </div>
-
-              <button
-                onClick={() => setChatWithMember(member)}
-                className="ml-auto bg-green-600 text-white px-3 py-1 rounded hover:bg-green-700"
+          filteredMembers.map((member) => {
+            const gradYearLabel = formatGraduationYear(member.graduation_year);
+            return (
+              <div
+                key={member.id}
+                className="border rounded p-4 flex items-center gap-4 shadow"
               >
-                Message
-              </button>
-            </div>
-          ))
+                <Avatar
+                  name={member.name}
+                  photoUrl={member.photo_url}
+                  size={60}
+                />
+
+                <div className="flex-grow">
+                  <h2 className="text-2xl font-bold text-[#001f3f]">{member.name}</h2>
+                  {typeof member.title === "string" && member.title.trim() !== "" && (
+                    <p className="text-sm font-bold text-[#001f3f]">{member.title}</p>
+                  )}
+
+                  {(member.experience_level ||
+                    member.major ||
+                    member.university ||
+                    gradYearLabel) && (
+                    <p className="text-sm text-gray-600">
+                      {[
+                        member.experience_level,
+                        member.major,
+                        member.university,
+                        gradYearLabel ? `Class of ${gradYearLabel}` : null,
+                      ]
+                        .filter((val) => val && val.trim() !== "")
+                        .join(" | ")}
+                    </p>
+                  )}
+                  {member.skills && member.skills.trim() !== "" && (
+                    <ExpandableText text={member.skills} />
+                  )}
+                </div>
+
+                {/* Action buttons */}
+                <div className="ml-auto flex flex-col gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setViewingMember(member)}
+                    className="bg-blue-600 text-white px-3 py-1 rounded hover:bg-blue-700 text-sm"
+                  >
+                    View Profile
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setChatWithMember(member)}
+                    className="bg-green-600 text-white px-3 py-1 rounded hover:bg-green-700 text-sm"
+                  >
+                    Message
+                  </button>
+                </div>
+              </div>
+            );
+          })
         ) : (
           <p className="text-center col-span-full text-gray-600">
             No members found.
           </p>
         )}
       </div>
+
+      {/* Read-only Member Profile Modal */}
+      {viewingMember && (
+        <div
+          className="fixed inset-0 bg-black bg-opacity-50 flex justify-center items-center z-50 p-4"
+          onClick={() => setViewingMember(null)}
+        >
+          <div
+            className="bg-white p-6 rounded-lg shadow-xl w-full max-w-2xl max-h-[85vh] overflow-y-auto relative"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button
+              type="button"
+              onClick={() => setViewingMember(null)}
+              className="absolute top-3 right-4 text-gray-500 hover:text-gray-800 text-2xl font-bold"
+              aria-label="Close profile"
+            >
+              &times;
+            </button>
+
+            <div className="flex items-center gap-4 border-b pb-4 mb-4">
+              <Avatar
+                name={viewingMember.name}
+                photoUrl={viewingMember.photo_url}
+                size={80}
+              />
+              <div>
+                <h2 className="text-2xl font-bold text-[#001f3f]">
+                  {viewingMember.name}
+                </h2>
+                {viewingMember.title && (
+                  <p className="text-base font-medium text-gray-700">
+                    {viewingMember.title}
+                  </p>
+                )}
+                {viewingMember.experience_level && (
+                  <span className="inline-block mt-1 px-2.5 py-0.5 text-xs font-semibold rounded-full bg-blue-100 text-blue-800">
+                    {viewingMember.experience_level}
+                  </span>
+                )}
+              </div>
+            </div>
+
+            <div className="space-y-3 text-sm text-gray-800">
+              {viewingMember.university && (
+                <p>
+                  <strong>University:</strong> {viewingMember.university}
+                </p>
+              )}
+              {formatGraduationYear(viewingMember.graduation_year) && (
+                <p>
+                  <strong>Graduation Year:</strong>{" "}
+                  {formatGraduationYear(viewingMember.graduation_year)}
+                </p>
+              )}
+              {viewingMember.major && (
+                <p>
+                  <strong>Major:</strong> {viewingMember.major}
+                </p>
+              )}
+              {viewingMember.company && (
+                <p>
+                  <strong>Company:</strong> {viewingMember.company}
+                </p>
+              )}
+              {(viewingMember.city || viewingMember.state || viewingMember.country) && (
+                <p>
+                  <strong>Location:</strong>{" "}
+                  {[viewingMember.city, viewingMember.state, viewingMember.country]
+                    .filter(Boolean)
+                    .join(", ")}
+                </p>
+              )}
+              {viewingMember.skills && (
+                <div>
+                  <strong>Skills:</strong>
+                  <p className="mt-1 whitespace-pre-line text-gray-700">
+                    {viewingMember.skills}
+                  </p>
+                </div>
+              )}
+              {viewingMember.courses_completed && (
+                <div>
+                  <strong>Courses Completed:</strong>
+                  <p className="mt-1 whitespace-pre-line text-gray-700">
+                    {viewingMember.courses_completed}
+                  </p>
+                </div>
+              )}
+              {viewingMember.projects_completed && (
+                <div>
+                  <strong>Projects Completed:</strong>
+                  <p className="mt-1 whitespace-pre-line text-gray-700">
+                    {viewingMember.projects_completed}
+                  </p>
+                </div>
+              )}
+              {viewingMember.volunteering_work && (
+                <div>
+                  <strong>Volunteering Work:</strong>
+                  <p className="mt-1 whitespace-pre-line text-gray-700">
+                    {viewingMember.volunteering_work}
+                  </p>
+                </div>
+              )}
+            </div>
+
+            <div className="mt-6 pt-4 border-t flex justify-end gap-3">
+              <button
+                type="button"
+                onClick={() => {
+                  const target = viewingMember;
+                  setViewingMember(null);
+                  setChatWithMember(target);
+                }}
+                className="bg-green-600 text-white px-4 py-2 rounded hover:bg-green-700 text-sm font-medium"
+              >
+                Send Message
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewingMember(null)}
+                className="border border-gray-300 text-gray-700 px-4 py-2 rounded hover:bg-gray-100 text-sm font-medium"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Chat modal */}
       {chatWithMember && (
