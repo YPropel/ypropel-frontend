@@ -45,8 +45,8 @@ type StateType = {
   name: string;
 };
 
-const BEFORE_2021_VALUE = 2020;
-const GRADUATION_YEARS = Array.from({ length: 12 }, (_, idx) => 2021 + idx); // 2021–2032
+const BEFORE_2015_VALUE = 2014;
+const GRADUATION_YEARS = Array.from({ length: 18 }, (_, idx) => 2015 + idx); // 2015–2032
 
 function EditMemberForm({
   memberId,
@@ -97,21 +97,50 @@ function EditMemberForm({
 
   // Fetch standard experience levels for dropdown
   useEffect(() => {
-    apiFetch("/standard_experience_levels")
-      .then((res) => res.json())
-      .then(setStandardExperienceLevels)
+    const token = localStorage.getItem("token");
+    apiFetch("/standard_experience_levels", {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    })
+      .then((res) => (res.ok ? res.json() : []))
+      .then((data) => setStandardExperienceLevels(Array.isArray(data) ? data : []))
       .catch(console.error);
   }, []);
 
   // Fetch job categories list used for jobs / company pipelines
   useEffect(() => {
-    apiFetch("/job-categories")
+    const token = localStorage.getItem("token");
+    apiFetch("/job-categories", {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    })
       .then((res) => {
         if (!res.ok) throw new Error("Failed to fetch job categories");
         return res.json();
       })
-      .then((data: JobCategory[]) => setJobCategories(data))
+      .then((data) => setJobCategories(Array.isArray(data) ? data : []))
       .catch((err) => console.error("Job category fetch error:", err));
+  }, []);
+
+  // Fetch standard majors list (handles both raw array and wrapped object responses)
+  useEffect(() => {
+    const token = localStorage.getItem("token");
+    apiFetch("/standard_majors", {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    })
+      .then((res) => {
+        if (!res.ok) throw new Error(`Failed to fetch majors: ${res.status}`);
+        return res.json();
+      })
+      .then((data) => {
+        const list = Array.isArray(data)
+          ? data
+          : Array.isArray(data?.majors)
+          ? data.majors
+          : Array.isArray(data?.rows)
+          ? data.rows
+          : [];
+        setStandardMajors(list);
+      })
+      .catch((err) => console.error("Standard majors fetch error:", err));
   }, []);
 
   // Fetch editable experience level value on member change
@@ -127,7 +156,7 @@ function EditMemberForm({
 
     if (standardMajors.length > 0) {
       if (member.major_id) {
-        const majorObj = standardMajors.find((m) => m.id === member.major_id);
+        const majorObj = standardMajors.find((m) => m.id === Number(member.major_id));
         setSelectedMajorId(String(member.major_id));
         setOtherMajorText("");
         setDisplayMajorText(majorObj?.name || member.major || "");
@@ -179,7 +208,7 @@ function EditMemberForm({
         });
         setDisplayMajorText(data.major_other || data.major || "");
         setSelectedCountry(data.country || "");
-        setRawMemberState(data.state || ""); // store raw state string separately
+        setRawMemberState(data.state || "");
         setSelectedCity(data.city || "");
         setOpenToOpportunities(data.open_to_opportunities ?? true);
         setPipelineOptIn(data.pipeline_opt_in ?? true);
@@ -194,7 +223,7 @@ function EditMemberForm({
   useEffect(() => {
     apiFetch("/countries")
       .then((res) => res.json())
-      .then(setCountries)
+      .then((data) => setCountries(Array.isArray(data) ? data : []))
       .catch(console.error);
   }, []);
 
@@ -208,10 +237,11 @@ function EditMemberForm({
     apiFetch(`/us-states?country=${encodeURIComponent(selectedCountry)}`)
       .then((res) => res.json())
       .then((data: StateType[]) => {
-        setStates(data);
+        const list = Array.isArray(data) ? data : [];
+        setStates(list);
 
         if (rawMemberState) {
-          const matched = data.find(
+          const matched = list.find(
             (s) =>
               s.abbreviation === rawMemberState ||
               s.name.toLowerCase() === rawMemberState.toLowerCase()
@@ -238,17 +268,9 @@ function EditMemberForm({
     }
     apiFetch(`/us-cities?state=${encodeURIComponent(selectedState)}`)
       .then((res) => res.json())
-      .then(setCities)
+      .then((data) => setCities(Array.isArray(data) ? data : []))
       .catch(console.error);
   }, [selectedState]);
-
-  // Fetch standard majors list
-  useEffect(() => {
-    apiFetch("/standard_majors")
-      .then((res) => res.json())
-      .then(setStandardMajors)
-      .catch(console.error);
-  }, []);
 
   function handleChange(
     e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>
@@ -299,6 +321,13 @@ function EditMemberForm({
       setDisplayMajorText("");
       setMember((prev) =>
         prev ? { ...prev, major_id: null, major_other: "", major: undefined } : prev
+      );
+    } else if (!val) {
+      setSelectedMajorId("");
+      setOtherMajorText("");
+      setDisplayMajorText("");
+      setMember((prev) =>
+        prev ? { ...prev, major_id: null, major_other: null, major: undefined } : prev
       );
     } else {
       const id = Number(val);
@@ -373,7 +402,7 @@ function EditMemberForm({
       const updatedMember = {
         ...member,
         experience_level: editableExperienceLevel,
-        major: displayMajorText, // <== save editable major text
+        major: displayMajorText,
         photo_url,
         open_to_opportunities: openToOpportunities,
         pipeline_opt_in: pipelineOptIn,
@@ -652,7 +681,7 @@ function EditMemberForm({
             className="w-full p-2 border rounded"
           >
             <option value="">-- Select Graduation Year --</option>
-            <option value={BEFORE_2021_VALUE}>Before 2021</option>
+            <option value={BEFORE_2015_VALUE}>Before 2015</option>
             {GRADUATION_YEARS.map((yr) => (
               <option key={yr} value={yr}>
                 {yr}
@@ -661,8 +690,8 @@ function EditMemberForm({
           </select>
           <p className="text-sm text-green-600 mt-1">
             Saved:{" "}
-            {member.graduation_year === BEFORE_2021_VALUE
-              ? "Before 2021"
+            {member.graduation_year === BEFORE_2015_VALUE
+              ? "Before 2015"
               : (member.graduation_year ?? "None")}
           </p>
         </label>
