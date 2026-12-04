@@ -1,294 +1,1056 @@
-import React, { useState, ChangeEvent, FormEvent } from "react";
+import React, { useState, useEffect } from "react";
 import AuthGuard from "../components/AuthGuard";
+import { apiFetch } from "../apiClient";
 
-const experienceLevels = [
-  "University/College Student",
-  "High School Student",
-  "Vocational Student (Trade School)",
-  "Postgraduate Student (Master’s/PhD)",
-  "Graduate",
-  "Entry-Level Professional",
-  "Mid-Level Professional",
-  "Experienced",
-  "Other",
-];
+type Member = {
+  id: number;
+  name: string;
+  email: string;
+  password_hash?: string;
+  title?: string;
+  university?: string;
+  graduation_year?: number | null;
+  major?: string; // legacy fallback, not used for new input
+  major_id?: number | null; // new field
+  major_other?: string | null; // new field
+  experience_level?: string;
+  skills?: string;
+  company?: string;
+  courses_completed?: string;
+  country?: string;
+  state?: string;
+  city?: string;
+  birthdate?: string;
+  volunteering_work?: string;
+  projects_completed?: string;
+  photo_url?: string;
+  open_to_opportunities?: boolean;
+  pipeline_opt_in?: boolean;
+  target_roles?: string[];
+  target_role_other?: string | null;
+};
 
-export default function ProfilePage() {
-  const [profileData, setProfileData] = useState({
-    photo: null as File | null,
-    title: "",
-    schoolName: "",
-    major: "",
-    experienceLevel: "",
-    skills: "",
-    company: "",
-    coursesCompleted: "",
-    country: "",
-    birthdate: "",
-    volunteeringWork: "",
-    projectsCompleted: "",
-  });
+type JobCategory = {
+  id: number;
+  name: string;
+};
 
-  const [photoPreview, setPhotoPreview] = useState<string | null>(null);
+type StandardMajor = {
+  id: number;
+  name: string;
+};
 
-  const handleChange = (
-    e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>
-  ) => {
-    const { name, value } = e.target;
-    setProfileData((prev) => ({
-      ...prev,
-      [name]: value,
-    }));
-  };
+type StateType = {
+  abbreviation: string;
+  name: string;
+};
 
-  const handlePhotoChange = (e: ChangeEvent<HTMLInputElement>) => {
-    if (e.target.files && e.target.files[0]) {
-      const file = e.target.files[0];
-      setProfileData((prev) => ({
-        ...prev,
-        photo: file,
-      }));
+const BEFORE_2015_VALUE = 2014;
+const GRADUATION_YEARS = Array.from({ length: 18 }, (_, idx) => 2015 + idx); // 2015–2032
 
-      const reader = new FileReader();
-      reader.onload = () => {
-        setPhotoPreview(reader.result as string);
-      };
-      reader.readAsDataURL(file);
+function SavedSelectionPills({
+  label = "Saved:",
+  items,
+  emptyText = "None",
+}: {
+  label?: string;
+  items: string[];
+  emptyText?: string;
+}) {
+  const cleaned = items.filter((item) => typeof item === "string" && item.trim() !== "");
+  return (
+    <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+      <span className="text-xs font-semibold text-gray-600">{label}</span>
+      {cleaned.length > 0 ? (
+        cleaned.map((item) => (
+          <span
+            key={item}
+            className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-blue-100 text-blue-800"
+          >
+            {item}
+          </span>
+        ))
+      ) : (
+        <span className="text-xs text-gray-500">{emptyText}</span>
+      )}
+    </div>
+  );
+}
+
+function EditMemberForm({
+  memberId,
+  onUpdateSuccess,
+  onDeleteSuccess,
+}: {
+  memberId: number;
+  onUpdateSuccess: (updatedMember: Member) => void;
+  onDeleteSuccess: () => void;
+}) {
+  const [member, setMember] = useState<Member | null>(null);
+  const [photoFile, setPhotoFile] = useState<File | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+
+  // Active company pipeline & opportunity opt-in toggles
+  const [openToOpportunities, setOpenToOpportunities] = useState<boolean>(true);
+  const [pipelineOptIn, setPipelineOptIn] = useState<boolean>(true);
+
+  // Job categories from your shared job category list + member selections
+  const [jobCategories, setJobCategories] = useState<JobCategory[]>([]);
+  const [selectedRoles, setSelectedRoles] = useState<string[]>([]);
+  const [showOtherRole, setShowOtherRole] = useState<boolean>(false);
+  const [otherRoleText, setOtherRoleText] = useState<string>("");
+
+  const [countries, setCountries] = useState<string[]>([]);
+  const [states, setStates] = useState<StateType[]>([]);
+  const [cities, setCities] = useState<string[]>([]);
+
+  const [selectedCountry, setSelectedCountry] = useState<string>("");
+  const [selectedState, setSelectedState] = useState<string>("");
+  const [selectedCity, setSelectedCity] = useState<string>("");
+
+  // Store raw state string from user data (could be full name or abbreviation)
+  const [rawMemberState, setRawMemberState] = useState<string>("");
+
+  // Standard majors state
+  const [standardMajors, setStandardMajors] = useState<StandardMajor[]>([]);
+  const [selectedMajorId, setSelectedMajorId] = useState<string | number>("");
+  const [otherMajorText, setOtherMajorText] = useState("");
+  const [displayMajorText, setDisplayMajorText] = useState("");
+
+  const [standardExperienceLevels, setStandardExperienceLevels] = useState<
+    { id: number; level_name: string }[]
+  >([]);
+  const [editableExperienceLevel, setEditableExperienceLevel] = useState<string>("");
+
+  // Fetch standard experience levels for dropdown
+  useEffect(() => {
+    const token = localStorage.getItem("token");
+    apiFetch("/standard_experience_levels", {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    })
+      .then((res) => (res.ok ? res.json() : []))
+      .then((data) => setStandardExperienceLevels(Array.isArray(data) ? data : []))
+      .catch(console.error);
+  }, []);
+
+  // Fetch job categories list used for jobs / company pipelines
+  useEffect(() => {
+    const token = localStorage.getItem("token");
+    apiFetch("/job-categories", {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    })
+      .then((res) => {
+        if (!res.ok) throw new Error("Failed to fetch job categories");
+        return res.json();
+      })
+      .then((data) => setJobCategories(Array.isArray(data) ? data : []))
+      .catch((err) => console.error("Job category fetch error:", err));
+  }, []);
+
+  // Fetch standard majors list (handles both raw array and wrapped object responses)
+  useEffect(() => {
+    const token = localStorage.getItem("token");
+    apiFetch("/standard_majors", {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    })
+      .then((res) => {
+        if (!res.ok) throw new Error(`Failed to fetch majors: ${res.status}`);
+        return res.json();
+      })
+      .then((data) => {
+        const list = Array.isArray(data)
+          ? data
+          : Array.isArray(data?.majors)
+          ? data.majors
+          : Array.isArray(data?.rows)
+          ? data.rows
+          : [];
+        setStandardMajors(list);
+      })
+      .catch((err) => console.error("Standard majors fetch error:", err));
+  }, []);
+
+  // Fetch editable experience level value on member change
+  useEffect(() => {
+    if (member?.experience_level) {
+      setEditableExperienceLevel(member.experience_level);
     }
-  };
+  }, [member?.experience_level]);
 
-  const handleSubmit = (e: FormEvent) => {
-    e.preventDefault();
+  // Sync major fields on member or standardMajors load
+  useEffect(() => {
+    if (!member) return;
 
-    // For now, alert profile data except photo file object (you can handle file upload separately)
-    const { photo, ...rest } = profileData;
-    alert(
-      "Profile saved:\n" +
-        JSON.stringify(rest, null, 2) +
-        (photo ? "\n\nPhoto selected: " + photo.name : "")
+    if (standardMajors.length > 0) {
+      if (member.major_id) {
+        const majorObj = standardMajors.find((m) => m.id === Number(member.major_id));
+        setSelectedMajorId(String(member.major_id));
+        setOtherMajorText("");
+        setDisplayMajorText(majorObj?.name || member.major || "");
+      } else if (member.major_other) {
+        setSelectedMajorId("other");
+        setOtherMajorText(member.major_other);
+        setDisplayMajorText(member.major_other);
+      } else if (member.major) {
+        const matched = standardMajors.find(
+          (m) => m.name.toLowerCase() === member.major?.toLowerCase().trim()
+        );
+        if (matched) {
+          setSelectedMajorId(String(matched.id));
+          setOtherMajorText("");
+          setDisplayMajorText(matched.name);
+        } else {
+          setSelectedMajorId("other");
+          setOtherMajorText(member.major);
+          setDisplayMajorText(member.major);
+        }
+      } else {
+        setSelectedMajorId("");
+        setOtherMajorText("");
+        setDisplayMajorText("");
+      }
+    } else if (member.major_other || member.major) {
+      setDisplayMajorText(member.major_other || member.major || "");
+    }
+  }, [member, standardMajors]);
+
+  // Fetch user member data on mount / memberId change
+  useEffect(() => {
+    const token = localStorage.getItem("token");
+    if (!token) {
+      setError("Not authenticated");
+      return;
+    }
+    apiFetch(`/users/${memberId}`, {
+      headers: { Authorization: `Bearer ${token}` },
+    })
+      .then((res) => {
+        if (!res.ok) throw new Error("Failed to fetch member details");
+        return res.json();
+      })
+      .then((data: Member) => {
+        setMember({
+          ...data,
+          graduation_year: data.graduation_year ? Number(data.graduation_year) : null,
+        });
+        setDisplayMajorText(data.major_other || data.major || "");
+        setSelectedCountry(data.country || "");
+        setRawMemberState(data.state || "");
+        setSelectedCity(data.city || "");
+        setOpenToOpportunities(data.open_to_opportunities ?? true);
+        setPipelineOptIn(data.pipeline_opt_in ?? true);
+        setSelectedRoles(Array.isArray(data.target_roles) ? data.target_roles : []);
+        setOtherRoleText(data.target_role_other || "");
+        setShowOtherRole(Boolean(data.target_role_other));
+      })
+      .catch((err) => setError(err.message));
+  }, [memberId]);
+
+  // Fetch countries list
+  useEffect(() => {
+    apiFetch("/countries")
+      .then((res) => res.json())
+      .then((data) => setCountries(Array.isArray(data) ? data : []))
+      .catch(console.error);
+  }, []);
+
+  // Fetch states list and convert rawMemberState to abbreviation
+  useEffect(() => {
+    if (!selectedCountry) {
+      setStates([]);
+      setSelectedState("");
+      return;
+    }
+    apiFetch(`/us-states?country=${encodeURIComponent(selectedCountry)}`)
+      .then((res) => res.json())
+      .then((data: StateType[]) => {
+        const list = Array.isArray(data) ? data : [];
+        setStates(list);
+
+        if (rawMemberState) {
+          const matched = list.find(
+            (s) =>
+              s.abbreviation === rawMemberState ||
+              s.name.toLowerCase() === rawMemberState.toLowerCase()
+          );
+          if (matched) {
+            setSelectedState(matched.abbreviation);
+            setMember((prev) =>
+              prev ? { ...prev, state: matched.abbreviation } : prev
+            );
+          } else {
+            setSelectedState("");
+          }
+        }
+      })
+      .catch(console.error);
+  }, [selectedCountry, rawMemberState]);
+
+  // Fetch cities list on selectedState change
+  useEffect(() => {
+    if (!selectedState) {
+      setCities([]);
+      setSelectedCity("");
+      return;
+    }
+    apiFetch(`/us-cities?state=${encodeURIComponent(selectedState)}`)
+      .then((res) => res.json())
+      .then((data) => setCities(Array.isArray(data) ? data : []))
+      .catch(console.error);
+  }, [selectedState]);
+
+  function handleChange(
+    e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>
+  ) {
+    const { name, value } = e.target;
+
+    if (name === "experience_level") {
+      setEditableExperienceLevel(value);
+    }
+
+    if (name === "graduation_year") {
+      const parsedYear = value ? Number(value) : null;
+      setMember((prev) => (prev ? { ...prev, graduation_year: parsedYear } : prev));
+      return;
+    }
+
+    setMember((prev) => (prev ? { ...prev, [name]: value } : prev));
+  }
+
+  function handleCountryChange(e: React.ChangeEvent<HTMLSelectElement>) {
+    const val = e.target.value;
+    setSelectedCountry(val);
+    setSelectedState("");
+    setSelectedCity("");
+    setRawMemberState("");
+    setMember((prev) => (prev ? { ...prev, country: val, state: "", city: "" } : prev));
+  }
+
+  function handleStateChange(e: React.ChangeEvent<HTMLSelectElement>) {
+    const val = e.target.value;
+    setSelectedState(val);
+    setSelectedCity("");
+    setMember((prev) => (prev ? { ...prev, state: val, city: "" } : prev));
+  }
+
+  function handleCityChange(e: React.ChangeEvent<HTMLSelectElement>) {
+    const val = e.target.value;
+    setSelectedCity(val);
+    setMember((prev) => (prev ? { ...prev, city: val } : prev));
+  }
+
+  function handleMajorChange(e: React.ChangeEvent<HTMLSelectElement>) {
+    const val = e.target.value;
+
+    if (val === "other") {
+      setSelectedMajorId("other");
+      setOtherMajorText("");
+      setDisplayMajorText("");
+      setMember((prev) =>
+        prev ? { ...prev, major_id: null, major_other: "", major: undefined } : prev
+      );
+    } else if (!val) {
+      setSelectedMajorId("");
+      setOtherMajorText("");
+      setDisplayMajorText("");
+      setMember((prev) =>
+        prev ? { ...prev, major_id: null, major_other: null, major: undefined } : prev
+      );
+    } else {
+      const id = Number(val);
+      const majorObj = standardMajors.find((m) => m.id === id);
+      setSelectedMajorId(id);
+      setOtherMajorText("");
+      setDisplayMajorText(majorObj?.name || "");
+      setMember((prev) =>
+        prev ? { ...prev, major_id: id, major_other: null, major: majorObj?.name } : prev
+      );
+    }
+  }
+
+  function handleOtherMajorChange(e: React.ChangeEvent<HTMLInputElement>) {
+    const val = e.target.value;
+    setOtherMajorText(val);
+    setDisplayMajorText(val);
+    setMember((prev) =>
+      prev ? { ...prev, major_id: null, major_other: val, major: val } : prev
     );
+  }
 
-    // TODO: Implement API call to upload photo and save profile
-  };
+  function handleRoleSelect(e: React.ChangeEvent<HTMLSelectElement>) {
+    const val = e.target.value;
+    if (!val) return;
+
+    if (val === "other") {
+      setShowOtherRole(true);
+      return;
+    }
+
+    if (!selectedRoles.includes(val)) {
+      const updated = [...selectedRoles, val];
+      setSelectedRoles(updated);
+      setMember((prev) => (prev ? { ...prev, target_roles: updated } : prev));
+    }
+  }
+
+  function handleRemoveRole(roleName: string) {
+    const updated = selectedRoles.filter((r) => r !== roleName);
+    setSelectedRoles(updated);
+    setMember((prev) => (prev ? { ...prev, target_roles: updated } : prev));
+  }
+
+  async function uploadImageToCloudinary(file: File): Promise<string> {
+    const formData = new FormData();
+    formData.append("file", file);
+    formData.append("upload_preset", "ypropel_preset");
+
+    const res = await fetch("https://api.cloudinary.com/v1_1/denggbgma/image/upload", {
+      method: "POST",
+      body: formData,
+    });
+    const data = await res.json();
+    return data.secure_url;
+  }
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setLoading(true);
+    setError("");
+
+    try {
+      const token = localStorage.getItem("token");
+      if (!token) throw new Error("Not authenticated");
+
+      let photo_url = member?.photo_url || "";
+      if (photoFile) {
+        photo_url = await uploadImageToCloudinary(photoFile);
+      }
+
+      const updatedMember = {
+        ...member,
+        experience_level: editableExperienceLevel,
+        major: displayMajorText,
+        photo_url,
+        open_to_opportunities: openToOpportunities,
+        pipeline_opt_in: pipelineOptIn,
+        target_roles: selectedRoles,
+        target_role_other: showOtherRole ? otherRoleText.trim() || null : null,
+      };
+
+      const res = await apiFetch(`/users/${memberId}`, {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify(updatedMember),
+      });
+
+      if (!res.ok) {
+        const text = await res.text();
+        throw new Error(`Update failed: ${res.status}\n${text}`);
+      }
+
+      const updatedData = await res.json();
+      setMember({
+        ...updatedData,
+        graduation_year: updatedData.graduation_year
+          ? Number(updatedData.graduation_year)
+          : null,
+      });
+      setDisplayMajorText(
+        updatedData.major_other || updatedData.major || displayMajorText
+      );
+      onUpdateSuccess(updatedData);
+
+      window.dispatchEvent(new Event("profileUpdated"));
+      localStorage.setItem("profileUpdatedAt", Date.now().toString());
+    } catch (err: any) {
+      setError(err.message);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function handleDeleteConfirmed() {
+    try {
+      const token = localStorage.getItem("token");
+      if (!token) throw new Error("Not authenticated");
+
+      const res = await apiFetch(`/users/${memberId}`, {
+        method: "DELETE",
+        headers: { Authorization: `Bearer ${token}` },
+      });
+
+      if (!res.ok) {
+        const text = await res.text();
+        throw new Error(`Delete failed: ${res.status}\n${text}`);
+      }
+
+      alert("Your account has been deleted.");
+      onDeleteSuccess();
+    } catch (err: any) {
+      alert(`Error deleting account: ${err.message}`);
+    } finally {
+      setShowDeleteConfirm(false);
+    }
+  }
+
+  if (error) return <p className="text-red-600">{error}</p>;
+  if (!member) return <p>Loading member info...</p>;
+
+  const combinedRolesForDisplay = Array.from(
+    new Set([
+      ...selectedRoles,
+      ...(showOtherRole && otherRoleText.trim() ? [otherRoleText.trim()] : []),
+    ])
+  );
+
+  const gradYearDisplay =
+    member.graduation_year === BEFORE_2015_VALUE
+      ? "Before 2015"
+      : member.graduation_year
+      ? String(member.graduation_year)
+      : "";
+
+  const stateDisplay =
+    states.find((s) => s.abbreviation === member?.state)?.name ||
+    member?.state ||
+    "";
 
   return (
-      <AuthGuard>
-    <div className="max-w-4xl mx-auto py-8 px-6 bg-white rounded shadow">
-      <h1 className="text-3xl font-semibold mb-6 text-blue-900">Edit Profile</h1>
-      <form onSubmit={handleSubmit} className="space-y-6">
-        {/* Photo Upload */}
-        <div className="flex flex-col items-center">
-          {photoPreview ? (
-            <img
-              src={photoPreview}
-              alt="Profile Preview"
-              className="w-32 h-32 rounded-full object-cover mb-3 border border-gray-300"
-            />
-          ) : (
-            <div className="w-32 h-32 rounded-full bg-gray-200 mb-3 flex items-center justify-center text-gray-400 text-lg border border-gray-300">
-              No Photo
+    <>
+      <form onSubmit={handleSubmit} className="max-w-md mx-auto p-4 border rounded mt-10">
+        {/* Title: Why keeping your profile filled & updated matters for active company pipelines */}
+        <div className="mb-6 p-4 rounded-md bg-blue-50 border border-blue-200">
+          <h2 className="text-lg font-semibold text-gray-900">
+            Keep Your Profile Complete to Stay Matched in Active Company Pipelines
+          </h2>
+          <p className="text-sm text-gray-700 mt-1">
+            YPropel is shifting from one-off job boards to continuous company talent pipelines for
+            students and early-career professionals (0–5 years of experience). Keeping your skills,
+            education, experience level, and completed projects current helps the YPropel team and
+            partner employers match you to upcoming opportunities—even before a specific opening is
+            publicly posted.
+          </p>
+        </div>
+
+        {/* Toggle: Open to opportunities & company pipeline sharing */}
+        <div className="mb-6 p-4 rounded-md border border-gray-200 bg-gray-50 space-y-4">
+          <div className="flex items-start justify-between gap-4">
+            <div>
+              <span className="block text-sm font-medium text-gray-900">
+                Open to Receiving Opportunities
+              </span>
+              <span className="block text-xs text-gray-600 mt-0.5">
+                Let employers and the YPropel team know you want to stay in the loop for relevant
+                internships, entry-level roles, and early-career opportunities (0–5 years of
+                experience).
+              </span>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={openToOpportunities}
+              onClick={() => {
+                const next = !openToOpportunities;
+                setOpenToOpportunities(next);
+                setMember((prev) => (prev ? { ...prev, open_to_opportunities: next } : prev));
+              }}
+              className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors ${
+                openToOpportunities ? "bg-blue-600" : "bg-gray-300"
+              }`}
+            >
+              <span
+                className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow transition ${
+                  openToOpportunities ? "translate-x-5" : "translate-x-0"
+                }`}
+              />
+            </button>
+          </div>
+
+          <div className="border-t border-gray-200 pt-4 flex items-start justify-between gap-4">
+            <div>
+              <span className="block text-sm font-medium text-gray-900">
+                Include Me in Company Pipelines &amp; Share My Resume
+              </span>
+              <span className="block text-xs text-gray-600 mt-0.5">
+                Allow the YPropel team to include your profile in active company pipelines and
+                share your resume/profile details with partner employers recruiting students and
+                early-career talent (0–5 years of experience).
+              </span>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={pipelineOptIn}
+              onClick={() => {
+                const next = !pipelineOptIn;
+                setPipelineOptIn(next);
+                setMember((prev) => (prev ? { ...prev, pipeline_opt_in: next } : prev));
+              }}
+              className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors ${
+                pipelineOptIn ? "bg-blue-600" : "bg-gray-300"
+              }`}
+            >
+              <span
+                className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow transition ${
+                  pipelineOptIn ? "translate-x-5" : "translate-x-0"
+                }`}
+              />
+            </button>
+          </div>
+        </div>
+
+        {/* Job Categories / Pipeline Roles Multi-Select (from shared job categories list) */}
+        <div className="mb-4">
+          <label className="block mb-1 font-semibold">
+            Job Categories for Pipeline Matching &amp; Alerts:
+          </label>
+          <p className="text-xs text-gray-600 mb-2">
+            Pick one or more categories from YPropel&apos;s job list so we can alert you and match
+            you into active company pipelines.
+          </p>
+
+          <select
+            value=""
+            onChange={handleRoleSelect}
+            className="w-full p-2 border rounded"
+          >
+            <option value="">-- Select Job Category to Add --</option>
+            {jobCategories
+              .filter((cat) => !selectedRoles.includes(cat.name))
+              .map((cat) => (
+                <option key={cat.id} value={cat.name}>
+                  {cat.name}
+                </option>
+              ))}
+            <option value="other">Other (Specify)</option>
+          </select>
+
+          {selectedRoles.length > 0 && (
+            <div className="flex flex-wrap gap-2 mt-2">
+              {selectedRoles.map((roleName) => (
+                <span
+                  key={roleName}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-blue-100 text-blue-800"
+                >
+                  {roleName}
+                  <button
+                    type="button"
+                    onClick={() => handleRemoveRole(roleName)}
+                    className="text-blue-600 hover:text-blue-900 font-bold"
+                    aria-label={`Remove ${roleName}`}
+                  >
+                    ×
+                  </button>
+                </span>
+              ))}
             </div>
           )}
-          <input
-            type="file"
-            accept="image/*"
-            onChange={handlePhotoChange}
-            className="block"
-          />
+
+          {showOtherRole && (
+            <div className="mt-2">
+              <input
+                type="text"
+                placeholder="Enter another role or category..."
+                value={otherRoleText}
+                onChange={(e) => {
+                  setOtherRoleText(e.target.value);
+                  setMember((prev) =>
+                    prev ? { ...prev, target_role_other: e.target.value } : prev
+                  );
+                }}
+                className="w-full p-2 border rounded text-sm"
+              />
+            </div>
+          )}
+
+          <SavedSelectionPills items={combinedRolesForDisplay} />
         </div>
+
+        {/* Name */}
+        <label className="block mb-2">
+          Name:
+          <input
+            type="text"
+            name="name"
+            value={member.name || ""}
+            onChange={handleChange}
+            className="w-full p-2 border rounded"
+            required
+          />
+        </label>
+
+        {/* Email */}
+        <label className="block mb-2">
+          Email:
+          <input
+            type="email"
+            name="email"
+            value={member.email || ""}
+            onChange={handleChange}
+            className="w-full p-2 border rounded"
+            required
+          />
+        </label>
 
         {/* Title */}
-        <div>
-          <label htmlFor="title" className="block font-semibold mb-1">
-            Title
-          </label>
+        <label className="block mb-2">
+          Title:
           <input
             type="text"
-            id="title"
             name="title"
-            value={profileData.title}
+            value={member.title || ""}
             onChange={handleChange}
-            className="w-full p-3 border border-gray-300 rounded focus:outline-none focus:ring-2 focus:ring-blue-500"
-            placeholder="Your professional title"
+            className="w-full p-2 border rounded"
           />
-        </div>
+        </label>
 
-        {/* University / School Name */}
-        <div>
-          <label htmlFor="schoolName" className="block font-semibold mb-1">
-            University / School Name
-          </label>
+        {/* University */}
+        <label className="block mb-2">
+          University:
           <input
             type="text"
-            id="schoolName"
-            name="schoolName"
-            value={profileData.schoolName}
+            name="university"
+            value={member.university || ""}
             onChange={handleChange}
-            className="w-full p-3 border border-gray-300 rounded focus:outline-none focus:ring-2 focus:ring-blue-500"
-            placeholder="University or School you attended"
+            className="w-full p-2 border rounded"
           />
+        </label>
+
+        {/* Graduation Year */}
+        <div className="mb-3">
+          <label className="block mb-1">
+            Graduation Year (Students &amp; Recent Grads):
+            <select
+              name="graduation_year"
+              value={member.graduation_year ? String(member.graduation_year) : ""}
+              onChange={handleChange}
+              className="w-full p-2 border rounded mt-1"
+            >
+              <option value="">-- Select Graduation Year --</option>
+              <option value={BEFORE_2015_VALUE}>Before 2015</option>
+              {GRADUATION_YEARS.map((yr) => (
+                <option key={yr} value={yr}>
+                  {yr}
+                </option>
+              ))}
+            </select>
+          </label>
+          <SavedSelectionPills items={gradYearDisplay ? [gradYearDisplay] : []} />
         </div>
 
-        {/* Major / Field of Study */}
-        <div>
-          <label htmlFor="major" className="block font-semibold mb-1">
-            Major / Field of Study
+        {/* Major */}
+        <div className="mb-3">
+          <label className="block mb-1">
+            Major:
+            <select
+              value={selectedMajorId}
+              onChange={handleMajorChange}
+              className="w-full p-2 border rounded mt-1"
+              required
+            >
+              <option value="">-- Select Major --</option>
+              {standardMajors.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.name}
+                </option>
+              ))}
+              <option value="other">Other</option>
+            </select>
           </label>
-          <input
-            type="text"
-            id="major"
-            name="major"
-            value={profileData.major}
-            onChange={handleChange}
-            className="w-full p-3 border border-gray-300 rounded focus:outline-none focus:ring-2 focus:ring-blue-500"
-            placeholder="Your major or field of study"
-          />
+
+          {/* Other major text input (shows only if 'other' selected) */}
+          {selectedMajorId === "other" && (
+            <label className="block mt-2">
+              Please specify your major:
+              <input
+                type="text"
+                value={otherMajorText}
+                onChange={handleOtherMajorChange}
+                className="w-full p-2 border rounded mt-1"
+                required
+              />
+            </label>
+          )}
+
+          <SavedSelectionPills items={displayMajorText ? [displayMajorText] : []} />
         </div>
 
         {/* Experience Level */}
-        <div>
-          <label htmlFor="experienceLevel" className="block font-semibold mb-1">
-            Experience Level
+        <div className="mb-3">
+          <label className="block mb-1">
+            Experience Level:
+            <select
+              name="experience_level"
+              value={member.experience_level || ""}
+              onChange={handleChange}
+              className="w-full p-2 border rounded mt-1"
+              required
+            >
+              <option value="">-- Select Experience Level --</option>
+              {standardExperienceLevels.map((level) => (
+                <option key={level.id} value={level.level_name}>
+                  {level.level_name}
+                </option>
+              ))}
+            </select>
           </label>
-          <select
-            id="experienceLevel"
-            name="experienceLevel"
-            value={profileData.experienceLevel}
-            onChange={handleChange}
-            className="w-full p-3 border border-gray-300 rounded focus:outline-none focus:ring-2 focus:ring-blue-500"
-            required
-          >
-            <option value="">Select your level of experience</option>
-            {experienceLevels.map((level) => (
-              <option key={level} value={level}>
-                {level}
-              </option>
-            ))}
-          </select>
+          <SavedSelectionPills
+            items={editableExperienceLevel ? [editableExperienceLevel] : []}
+          />
         </div>
 
         {/* Skills */}
-        <div>
-          <label htmlFor="skills" className="block font-semibold mb-1">
-            Skills
-          </label>
+        <label className="block mb-2">
+          Skills:
           <textarea
-            id="skills"
             name="skills"
-            value={profileData.skills}
+            value={member.skills || ""}
             onChange={handleChange}
-            className="w-full p-3 border border-gray-300 rounded focus:outline-none focus:ring-2 focus:ring-blue-500"
-            placeholder="List your skills, separated by commas"
-            rows={3}
+            className="w-full p-2 border rounded"
           />
-        </div>
+        </label>
 
         {/* Company */}
-        <div>
-          <label htmlFor="company" className="block font-semibold mb-1">
-            Company
-          </label>
+        <label className="block mb-2">
+          Company:
           <input
             type="text"
-            id="company"
             name="company"
-            value={profileData.company}
+            value={member.company || ""}
             onChange={handleChange}
-            className="w-full p-3 border border-gray-300 rounded focus:outline-none focus:ring-2 focus:ring-blue-500"
-            placeholder="Current or previous company"
+            className="w-full p-2 border rounded"
           />
-        </div>
+        </label>
 
         {/* Courses Completed */}
-        <div>
-          <label htmlFor="coursesCompleted" className="block font-semibold mb-1">
-            Courses Completed
-          </label>
-          <textarea
-            id="coursesCompleted"
-            name="coursesCompleted"
-            value={profileData.coursesCompleted}
-            onChange={handleChange}
-            className="w-full p-3 border border-gray-300 rounded focus:outline-none focus:ring-2 focus:ring-blue-500"
-            placeholder="List your completed courses"
-            rows={3}
-          />
-        </div>
-
-        {/* Country */}
-        <div>
-          <label htmlFor="country" className="block font-semibold mb-1">
-            Country
-          </label>
+        <label className="block mb-2">
+          Courses Completed:
           <input
             type="text"
-            id="country"
-            name="country"
-            value={profileData.country}
+            name="courses_completed"
+            value={member.courses_completed || ""}
             onChange={handleChange}
-            className="w-full p-3 border border-gray-300 rounded focus:outline-none focus:ring-2 focus:ring-blue-500"
-            placeholder="Country of residence"
+            className="w-full p-2 border rounded"
           />
+        </label>
+
+        {/* Country Dropdown */}
+        <div className="mb-3">
+          <label className="block mb-1">
+            Country:
+            <select
+              name="country"
+              value={selectedCountry}
+              onChange={handleCountryChange}
+              className="w-full p-2 border rounded mt-1"
+            >
+              <option value="">Select country</option>
+              {countries.map((c) => (
+                <option key={c} value={c}>
+                  {c}
+                </option>
+              ))}
+            </select>
+          </label>
+          <SavedSelectionPills items={member?.country ? [member.country] : []} />
+        </div>
+
+        {/* State Dropdown */}
+        <div className="mb-3">
+          <label className="block mb-1">
+            State:
+            <select
+              name="state"
+              value={selectedState}
+              onChange={handleStateChange}
+              disabled={!selectedCountry}
+              className="w-full p-2 border rounded mt-1"
+            >
+              <option value="">Select state</option>
+              {states.map((s) => (
+                <option key={s.abbreviation} value={s.abbreviation}>
+                  {s.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <SavedSelectionPills items={stateDisplay ? [stateDisplay] : []} />
+        </div>
+
+        {/* City Dropdown */}
+        <div className="mb-3">
+          <label className="block mb-1">
+            City:
+            <select
+              name="city"
+              value={selectedCity}
+              onChange={handleCityChange}
+              disabled={!selectedState}
+              className="w-full p-2 border rounded mt-1"
+            >
+              <option value="">Select city</option>
+              {cities.map((city) => (
+                <option key={city} value={city}>
+                  {city}
+                </option>
+              ))}
+            </select>
+          </label>
+          <SavedSelectionPills items={member?.city ? [member.city] : []} />
         </div>
 
         {/* Birthdate */}
-        <div>
-          <label htmlFor="birthdate" className="block font-semibold mb-1">
-            Birthdate
-          </label>
+        <label className="block mb-2">
+          Birthdate:
           <input
             type="date"
-            id="birthdate"
             name="birthdate"
-            value={profileData.birthdate}
+            value={member.birthdate?.split("T")[0] || ""}
             onChange={handleChange}
-            className="w-full p-3 border border-gray-300 rounded focus:outline-none focus:ring-2 focus:ring-blue-500"
+            className="w-full p-2 border rounded"
           />
-        </div>
+        </label>
 
         {/* Volunteering Work */}
-        <div>
-          <label htmlFor="volunteeringWork" className="block font-semibold mb-1">
-            Volunteering Work
-          </label>
+        <label className="block mb-2">
+          Volunteering Work:
           <textarea
-            id="volunteeringWork"
-            name="volunteeringWork"
-            value={profileData.volunteeringWork}
+            name="volunteering_work"
+            value={member.volunteering_work || ""}
             onChange={handleChange}
-            className="w-full p-3 border border-gray-300 rounded focus:outline-none focus:ring-2 focus:ring-blue-500"
-            placeholder="Describe your volunteering work"
-            rows={3}
+            className="w-full p-2 border rounded"
           />
-        </div>
+        </label>
 
         {/* Projects Completed */}
-        <div>
-          <label htmlFor="projectsCompleted" className="block font-semibold mb-1">
-            Projects Completed
-          </label>
+        <label className="block mb-4">
+          Projects Completed:
           <textarea
-            id="projectsCompleted"
-            name="projectsCompleted"
-            value={profileData.projectsCompleted}
+            name="projects_completed"
+            value={member.projects_completed || ""}
             onChange={handleChange}
-            className="w-full p-3 border border-gray-300 rounded focus:outline-none focus:ring-2 focus:ring-blue-500"
-            placeholder="Describe your completed projects"
-            rows={3}
+            className="w-full p-2 border rounded"
           />
-        </div>
+        </label>
 
-        {/* Submit Button */}
-        <div className="pt-4">
-          <button
-            type="submit"
-            className="w-full bg-blue-900 text-white py-3 rounded font-semibold hover:bg-blue-800 transition"
-          >
-            Save Profile
-          </button>
-        </div>
+        {/* Upload Profile Photo */}
+        <label className="block mb-4">
+          Upload Profile Photo:
+          <input
+            type="file"
+            accept="image/*"
+            onChange={(e) => {
+              if (e.target.files && e.target.files.length > 0) {
+                setPhotoFile(e.target.files[0]);
+              }
+            }}
+            className="w-full p-2 border rounded"
+          />
+        </label>
+
+        {/* Buttons */}
+        <button
+          type="submit"
+          disabled={loading}
+          className="bg-blue-600 text-white px-4 py-2 rounded hover:bg-blue-700 disabled:opacity-50"
+        >
+          {loading ? "Saving..." : "Save Changes"}
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setShowDeleteConfirm(true)}
+          className="ml-4 bg-red-600 text-white px-4 py-2 rounded hover:bg-red-700"
+        >
+          Delete Account
+        </button>
+
+        {error && <p className="mt-2 text-red-600">{error}</p>}
       </form>
-    </div>
-      </AuthGuard>
+
+      {/* Delete confirmation modal */}
+      {showDeleteConfirm && (
+        <div className="fixed inset-0 flex items-center justify-center bg-black bg-opacity-50 z-50">
+          <div className="bg-white rounded p-6 max-w-sm w-full">
+            <h3 className="text-xl font-semibold mb-4">Confirm Account Deletion</h3>
+            <p className="mb-6">
+              Are you sure you want to delete your account? This action cannot be
+              undone.
+            </p>
+            <div className="flex justify-end gap-4">
+              <button
+                onClick={() => setShowDeleteConfirm(false)}
+                className="px-4 py-2 rounded border border-gray-300"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handleDeleteConfirmed}
+                className="px-4 py-2 rounded bg-red-600 text-white hover:bg-red-700"
+              >
+                Delete
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
+
+export default function ProfilePage() {
+  const [loggedInMemberId, setLoggedInMemberId] = React.useState<number | null>(null);
+  const [loadingUser, setLoadingUser] = React.useState(true);
+  const [error, setError] = React.useState("");
+
+  React.useEffect(() => {
+    async function fetchCurrentUser() {
+      const token = localStorage.getItem("token");
+      if (!token) {
+        setError("Not logged in");
+        setLoadingUser(false);
+        return;
+      }
+      try {
+        const res = await apiFetch("/users/me", {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        if (!res.ok) {
+          const err = await res.json();
+          throw new Error(err.error || "Failed to fetch user profile");
+        }
+        const user = await res.json();
+        setLoggedInMemberId(user.id);
+      } catch (err: any) {
+        setError(err.message);
+      } finally {
+        setLoadingUser(false);
+      }
+    }
+
+    fetchCurrentUser();
+  }, []);
+
+  if (loadingUser) return <p>Loading profile...</p>;
+  if (error) return <p className="text-red-600">{error}</p>;
+  if (!loggedInMemberId) return <p>User ID not found.</p>;
+
+  return (
+    <AuthGuard>
+      <div className="container mx-auto p-6">
+        <EditMemberForm
+          memberId={loggedInMemberId}
+          onUpdateSuccess={() => alert("Profile updated!")}
+          onDeleteSuccess={() => {
+            window.location.href = "/";
+          }}
+        />
+      </div>
+    </AuthGuard>
   );
 }
