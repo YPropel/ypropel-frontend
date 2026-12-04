@@ -43,6 +43,8 @@ type Member = {
   state?: string;
   city?: string;
   birthdate?: string;
+  target_roles?: string[];
+  target_role_other?: string | null;
 };
 
 const BEFORE_2015_VALUE = 2014;
@@ -50,6 +52,18 @@ const BEFORE_2015_VALUE = 2014;
 function formatGraduationYear(year?: number | null) {
   if (!year) return null;
   return Number(year) === BEFORE_2015_VALUE ? "Before 2015" : String(year);
+}
+
+function getMemberTargetRoles(member: Member): string[] {
+  const roles = Array.isArray(member.target_roles)
+    ? member.target_roles.filter((r) => typeof r === "string" && r.trim() !== "")
+    : [];
+  const other =
+    typeof member.target_role_other === "string" &&
+    member.target_role_other.trim() !== ""
+      ? [member.target_role_other.trim()]
+      : [];
+  return Array.from(new Set([...roles, ...other]));
 }
 
 // Helper component for expandable text
@@ -85,6 +99,7 @@ export default function MembersDirectory() {
   const [experienceFilter, setExperienceFilter] = useState("");
   const [majorFilter, setMajorFilter] = useState("");
   const [universityFilter, setUniversityFilter] = useState("");
+  const [targetRoleFilter, setTargetRoleFilter] = useState("");
   const [searchTerm, setSearchTerm] = useState("");
 
   const [chatWithMember, setChatWithMember] = useState<Member | null>(null);
@@ -140,6 +155,9 @@ export default function MembersDirectory() {
   const universityOptions = Array.from(
     new Set(members.map((m) => m.university).filter(Boolean))
   );
+  const targetRoleOptions = Array.from(
+    new Set(members.flatMap((m) => getMemberTargetRoles(m)))
+  ).sort((a, b) => a.localeCompare(b));
 
   useEffect(() => {
     let filtered = members;
@@ -160,17 +178,32 @@ export default function MembersDirectory() {
     if (universityFilter)
       filtered = filtered.filter((m) => m.university === universityFilter);
 
+    if (targetRoleFilter)
+      filtered = filtered.filter((m) =>
+        getMemberTargetRoles(m).includes(targetRoleFilter)
+      );
+
     if (searchTerm) {
       const lowerTerm = searchTerm.toLowerCase();
-      filtered = filtered.filter(
-        (m) =>
+      filtered = filtered.filter((m) => {
+        const roles = getMemberTargetRoles(m);
+        return (
           m.name.toLowerCase().includes(lowerTerm) ||
-          (m.skills && m.skills.toLowerCase().includes(lowerTerm))
-      );
+          (m.skills && m.skills.toLowerCase().includes(lowerTerm)) ||
+          roles.some((r) => r.toLowerCase().includes(lowerTerm))
+        );
+      });
     }
 
     setFilteredMembers(filtered);
-  }, [experienceFilter, majorFilter, universityFilter, searchTerm, members]);
+  }, [
+    experienceFilter,
+    majorFilter,
+    universityFilter,
+    targetRoleFilter,
+    searchTerm,
+    members,
+  ]);
 
   if (loading) return <p className="p-6 text-center">Loading members...</p>;
   if (error) return <p className="p-6 text-center text-red-600">{error}</p>;
@@ -183,11 +216,23 @@ export default function MembersDirectory() {
       <div className="flex flex-wrap gap-4 mb-6">
         <input
           type="text"
-          placeholder="Search by name or skills..."
+          placeholder="Search by name, skills, or target role..."
           value={searchTerm}
           onChange={(e) => setSearchTerm(e.target.value)}
           className="border p-2 rounded flex-grow min-w-[200px]"
         />
+        <select
+          value={targetRoleFilter}
+          onChange={(e) => setTargetRoleFilter(e.target.value)}
+          className="border p-2 rounded"
+        >
+          <option value="">All Target Roles</option>
+          {targetRoleOptions.map((role) => (
+            <option key={role} value={role}>
+              {role}
+            </option>
+          ))}
+        </select>
         <select
           value={experienceFilter}
           onChange={(e) => setExperienceFilter(e.target.value)}
@@ -231,6 +276,8 @@ export default function MembersDirectory() {
         {filteredMembers.length > 0 ? (
           filteredMembers.map((member) => {
             const gradYearLabel = formatGraduationYear(member.graduation_year);
+            const targetRoles = getMemberTargetRoles(member);
+
             return (
               <div
                 key={member.id}
@@ -263,6 +310,24 @@ export default function MembersDirectory() {
                         .join(" | ")}
                     </p>
                   )}
+
+                  {/* Target Roles */}
+                  {targetRoles.length > 0 && (
+                    <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                      <span className="text-xs font-semibold text-gray-700">
+                        Target Roles:
+                      </span>
+                      {targetRoles.map((role) => (
+                        <span
+                          key={role}
+                          className="px-2 py-0.5 text-xs font-medium rounded-full bg-blue-50 text-blue-800 border border-blue-200"
+                        >
+                          {role}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+
                   {member.skills && member.skills.trim() !== "" && (
                     <ExpandableText text={member.skills} />
                   )}
@@ -338,6 +403,21 @@ export default function MembersDirectory() {
             </div>
 
             <div className="space-y-3 text-sm text-gray-800">
+              {getMemberTargetRoles(viewingMember).length > 0 && (
+                <div>
+                  <strong>Target Roles:</strong>
+                  <div className="flex flex-wrap gap-1.5 mt-1">
+                    {getMemberTargetRoles(viewingMember).map((role) => (
+                      <span
+                        key={role}
+                        className="px-2.5 py-0.5 text-xs font-medium rounded-full bg-blue-50 text-blue-800 border border-blue-200"
+                      >
+                        {role}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
               {viewingMember.university && (
                 <p>
                   <strong>University:</strong> {viewingMember.university}
