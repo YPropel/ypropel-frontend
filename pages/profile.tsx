@@ -45,6 +45,7 @@ type StateType = {
   name: string;
 };
 
+const BEFORE_2021_VALUE = 2020;
 const GRADUATION_YEARS = Array.from({ length: 12 }, (_, idx) => 2021 + idx); // 2021–2032
 
 function EditMemberForm({
@@ -122,12 +123,14 @@ function EditMemberForm({
 
   // Sync major fields on member or standardMajors load
   useEffect(() => {
-    if (member && standardMajors.length > 0) {
+    if (!member) return;
+
+    if (standardMajors.length > 0) {
       if (member.major_id) {
         const majorObj = standardMajors.find((m) => m.id === member.major_id);
         setSelectedMajorId(String(member.major_id));
         setOtherMajorText("");
-        setDisplayMajorText(majorObj?.name || "");
+        setDisplayMajorText(majorObj?.name || member.major || "");
       } else if (member.major_other) {
         setSelectedMajorId("other");
         setOtherMajorText(member.major_other);
@@ -150,6 +153,8 @@ function EditMemberForm({
         setOtherMajorText("");
         setDisplayMajorText("");
       }
+    } else if (member.major_other || member.major) {
+      setDisplayMajorText(member.major_other || member.major || "");
     }
   }, [member, standardMajors]);
 
@@ -172,6 +177,7 @@ function EditMemberForm({
           ...data,
           graduation_year: data.graduation_year ? Number(data.graduation_year) : null,
         });
+        setDisplayMajorText(data.major_other || data.major || "");
         setSelectedCountry(data.country || "");
         setRawMemberState(data.state || ""); // store raw state string separately
         setSelectedCity(data.city || "");
@@ -301,7 +307,7 @@ function EditMemberForm({
       setOtherMajorText("");
       setDisplayMajorText(majorObj?.name || "");
       setMember((prev) =>
-        prev ? { ...prev, major_id: id, major_other: null, major: undefined } : prev
+        prev ? { ...prev, major_id: id, major_other: null, major: majorObj?.name } : prev
       );
     }
   }
@@ -310,7 +316,9 @@ function EditMemberForm({
     const val = e.target.value;
     setOtherMajorText(val);
     setDisplayMajorText(val);
-    setMember((prev) => (prev ? { ...prev, major_id: null, major_other: val } : prev));
+    setMember((prev) =>
+      prev ? { ...prev, major_id: null, major_other: val, major: val } : prev
+    );
   }
 
   function handleRoleSelect(e: React.ChangeEvent<HTMLSelectElement>) {
@@ -394,6 +402,9 @@ function EditMemberForm({
           ? Number(updatedData.graduation_year)
           : null,
       });
+      setDisplayMajorText(
+        updatedData.major_other || updatedData.major || displayMajorText
+      );
       onUpdateSuccess(updatedData);
 
       window.dispatchEvent(new Event("profileUpdated"));
@@ -641,6 +652,7 @@ function EditMemberForm({
             className="w-full p-2 border rounded"
           >
             <option value="">-- Select Graduation Year --</option>
+            <option value={BEFORE_2021_VALUE}>Before 2021</option>
             {GRADUATION_YEARS.map((yr) => (
               <option key={yr} value={yr}>
                 {yr}
@@ -648,7 +660,10 @@ function EditMemberForm({
             ))}
           </select>
           <p className="text-sm text-green-600 mt-1">
-            Saved: {member.graduation_year ?? "None"}
+            Saved:{" "}
+            {member.graduation_year === BEFORE_2021_VALUE
+              ? "Before 2021"
+              : (member.graduation_year ?? "None")}
           </p>
         </label>
 
@@ -686,10 +701,9 @@ function EditMemberForm({
         )}
 
         {/* Display selected major as styled text */}
-        <label className="text-sm text-green-600 mt-1">
-          Saved:
-        </label>
-        <p className="text-sm text-green-600 mt-1">{displayMajorText || "None"}</p>
+        <p className="text-sm text-green-600 mt-1 mb-2">
+          Saved: {displayMajorText || "None"}
+        </p>
 
         {/* Experience Level */}
         <label className="block mb-2">
@@ -711,10 +725,9 @@ function EditMemberForm({
         </label>
 
         {/* Display selected experience level as styled text */}
-        <label className="text-sm text-green-600 mt-1">
-          Saved:
-        </label>
-        <p className="text-sm text-green-600 mt-1">{editableExperienceLevel || "None"}</p>
+        <p className="text-sm text-green-600 mt-1 mb-2">
+          Saved: {editableExperienceLevel || "None"}
+        </p>
 
         {/* Skills */}
         <label className="block mb-2">
