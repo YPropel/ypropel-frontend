@@ -168,7 +168,10 @@ function EditMemberForm({
         return res.json();
       })
       .then((data: Member) => {
-        setMember(data);
+        setMember({
+          ...data,
+          graduation_year: data.graduation_year ? Number(data.graduation_year) : null,
+        });
         setSelectedCountry(data.country || "");
         setRawMemberState(data.state || ""); // store raw state string separately
         setSelectedCity(data.city || "");
@@ -385,6 +388,12 @@ function EditMemberForm({
       }
 
       const updatedData = await res.json();
+      setMember({
+        ...updatedData,
+        graduation_year: updatedData.graduation_year
+          ? Number(updatedData.graduation_year)
+          : null,
+      });
       onUpdateSuccess(updatedData);
 
       window.dispatchEvent(new Event("profileUpdated"));
@@ -638,6 +647,9 @@ function EditMemberForm({
               </option>
             ))}
           </select>
+          <p className="text-sm text-green-600 mt-1">
+            Saved: {member.graduation_year ?? "None"}
+          </p>
         </label>
 
         {/* Major */}
