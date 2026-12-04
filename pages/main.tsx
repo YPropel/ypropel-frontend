@@ -23,8 +23,27 @@ const GOOGLE_CLIENT_ID =
 const PITCHPOINT_IMG =
   "https://res.cloudinary.com/denggbgma/image/upload/pexels-olly-3783839_zcfasg.jpg";
 
-const VIDEOS_IMG =
-  "https://res.cloudinary.com/denggbgma/image/upload/pexels-sam-lion-6001235_bppg12.jpg";
+// Active Company Pipelines preview cards (0–5 years experience focus)
+const activePipelinesPreview = [
+  {
+    company: "High-Growth Tech & Product Teams",
+    focus: "0–5 Yrs Experience & Interns",
+    roles: ["Software Engineering", "Product Management", "Data & Analytics"],
+    note: "Continuous talent pool for upcoming cohorts, internships, and entry-level roles.",
+  },
+  {
+    company: "Growth, Marketing & Brand Partners",
+    focus: "Students & Early-Career (0–5 Yrs)",
+    roles: ["Marketing & Growth", "Social Media", "Business Operations"],
+    note: "Get matched into active hiring pipelines before public job postings close.",
+  },
+  {
+    company: "Security, Finance & Emerging Talent",
+    focus: "Internships & Entry-Level",
+    roles: ["Cybersecurity", "Finance & Strategy", "Customer & Talent Ops"],
+    note: "Complete your YPropel profile & target roles so partner teams can discover you.",
+  },
+];
 
 // Demo content arrays
 const newsItems = [
@@ -614,45 +633,119 @@ export default function LandingPage() {
         strategy="beforeInteractive"
       />
 
-      {/* Hero – no top bar, 2-column grid, centered larger logo */}
-     {/* Hero – centered larger logo, raised section */}
-<section className="bg-gray-50">
-  <div className="mx-auto max-w-6xl px-4 pt-4 pb-8 md:pt-6 md:pb-10">
-    <div className="md:grid md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] md:gap-8 items-start">
+      {/* Hero – centered larger logo, raised section */}
+      <section className="bg-gray-50">
+        <div className="mx-auto max-w-6xl px-4 pt-4 pb-8 md:pt-6 md:pb-10">
+          <div className="md:grid md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] md:gap-8 items-start">
+            {/* LEFT SIDE – Title, Slogan, Pipeline Highlight & Centered Big Logo */}
+            <div className="max-w-2xl text-center md:text-left">
+              <span className="inline-block rounded-full bg-blue-100 text-blue-900 text-xs font-semibold px-3 py-1 mb-2">
+                Active Company Pipelines • Students &amp; Early-Career (0–5 Yrs)
+              </span>
+              <h1 className="text-3xl md:text-4xl font-extrabold tracking-tight text-blue-900">
+                Where Students &amp; Early-Career Talent{" "}
+                <span className="text-emerald-600">Enter Active Company Pipelines</span>
+              </h1>
 
-      {/* LEFT SIDE – Title, Slogan, Centered Big Logo */}
-      <div className="max-w-2xl text-center md:text-left">
-        <h1 className="text-3xl md:text-4xl font-extrabold tracking-tight text-blue-900">
-          Where Students &amp; Graduates{" "}
-          <span className="text-emerald-600">Launch Careers</span>
-        </h1>
+              <p className="mt-3 text-gray-700 text-base md:text-lg">
+                Instead of waiting on one-off job boards alone, build your profile and pick your
+                target roles so YPropel and partner teams can match you to internships and
+                early-career opportunities (0–5 years of experience).
+              </p>
 
-        <p className="mt-3 text-gray-700 text-base md:text-lg">
-          Connect with peers, land real opportunities, and grow your skills —
-          all in one community built for you.
-        </p>
+              <div className="mt-4 flex flex-wrap justify-center md:justify-start gap-3">
+                <button
+                  type="button"
+                  onClick={scrollToForm}
+                  className="rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold px-5 py-2.5"
+                >
+                  Join Active Pipelines Free →
+                </button>
+                <a
+                  href="#pipelines"
+                  className="rounded-lg border border-blue-900 text-blue-900 hover:bg-blue-50 text-sm font-semibold px-5 py-2.5"
+                >
+                  See How Pipelines Work
+                </a>
+              </div>
 
-        {/* BIGGER & PERFECTLY CENTERED LOGO */}
-        <div className="mt-6 flex justify-center md:justify-start">
-          <img
-            src="/ypropel-logo.png"
-            alt="YPropel"
-            className="h-24 w-auto md:h-28 lg:h-32"
-          />
+              {/* BIGGER & PERFECTLY CENTERED LOGO */}
+              <div className="mt-6 flex justify-center md:justify-start">
+                <img
+                  src="/ypropel-logo.png"
+                  alt="YPropel"
+                  className="h-24 w-auto md:h-28 lg:h-32"
+                />
+              </div>
+            </div>
+
+            {/* RIGHT SIDE – Auth Card */}
+            <div className="mt-8 md:mt-0 md:flex md:justify-end">
+              <div className="bg-white rounded-xl shadow-lg p-5 w-full md:w-[340px]">
+                {renderAuthCard()}
+              </div>
+            </div>
+          </div>
         </div>
-      </div>
+      </section>
 
-      {/* RIGHT SIDE – Auth Card */}
-      <div className="mt-8 md:mt-0 md:flex md:justify-end">
-        <div className="bg-white rounded-xl shadow-lg p-5 w-full md:w-[340px]">
-          {renderAuthCard()}
+      {/* Active Company Pipelines Section */}
+      <section id="pipelines" className="bg-white border-t border-b border-gray-100">
+        <div className="mx-auto max-w-6xl px-4 py-10 space-y-6">
+          <div className="flex flex-col md:flex-row md:items-end md:justify-between gap-3">
+            <div>
+              <h2 className="text-2xl md:text-3xl font-bold text-blue-900">
+                Continuous Company Talent Pipelines
+              </h2>
+              <p className="mt-1 text-sm text-gray-700">
+                Select your target role categories in your profile to stay visible for upcoming
+                internships, entry-level roles, and early-career openings (0–5 years experience).
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={scrollToForm}
+              className="inline-flex items-center justify-center rounded-lg bg-blue-900 hover:bg-blue-950 text-white text-sm font-semibold px-5 py-2.5"
+            >
+              Set your target roles → sign up
+            </button>
+          </div>
+
+          <div className="grid gap-5 md:grid-cols-3">
+            {activePipelinesPreview.map((p) => (
+              <div
+                key={p.company}
+                className="rounded-xl border border-blue-100 bg-gray-50 p-5 flex flex-col justify-between"
+              >
+                <div>
+                  <span className="inline-block text-xs font-semibold px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
+                    {p.focus}
+                  </span>
+                  <h3 className="mt-3 text-base font-bold text-blue-900">{p.company}</h3>
+                  <p className="mt-1.5 text-xs text-gray-600">{p.note}</p>
+                  <div className="mt-3 flex flex-wrap gap-1.5">
+                    {p.roles.map((r) => (
+                      <span
+                        key={r}
+                        className="px-2 py-0.5 text-xs font-medium rounded-full bg-blue-50 text-blue-800 border border-blue-200"
+                      >
+                        {r}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleLockedClick}
+                  className="mt-4 inline-flex items-center rounded-full bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold px-3.5 py-1.5 self-start"
+                >
+                  Join pipeline → sign up
+                </button>
+              </div>
+            ))}
+          </div>
         </div>
-      </div>
-
-    </div>
-  </div>
-</section>
-
+      </section>
 
       {/* Global content error bar if needed */}
       {contentError && (
@@ -691,7 +784,7 @@ export default function LandingPage() {
             {/* Internships block – light green */}
             <div className="rounded-xl bg-emerald-50/80 p-4">
               <h3 className="text-sm font-semibold text-emerald-900 mb-3">
-                Internships 
+                Internships
               </h3>
               <div className="grid gap-3 md:grid-cols-3">
                 {internshipSample.slice(0, 3).map((job) => {
@@ -802,7 +895,7 @@ export default function LandingPage() {
             {/* Hourly block – light amber */}
             <div className="rounded-xl bg-amber-50/80 p-4">
               <h3 className="text-sm font-semibold text-amber-900 mb-3">
-                Hourly &amp; part-time 
+                Hourly &amp; part-time
               </h3>
               <div className="grid gap-3 md:grid-cols-3">
                 {hourlySample.slice(0, 3).map((job) => {
@@ -937,12 +1030,12 @@ export default function LandingPage() {
                 and universities.
               </p>
             </div>
-          <button
-            onClick={scrollToForm}
-            className="inline-flex items-center justify-center rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold px-5 py-2.5"
-          >
-            View all events → sign up
-          </button>
+            <button
+              onClick={scrollToForm}
+              className="inline-flex items-center justify-center rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold px-5 py-2.5"
+            >
+              View all events → sign up
+            </button>
           </div>
 
           {loadingContent && (
@@ -996,9 +1089,9 @@ export default function LandingPage() {
             Inside YPropel you&apos;ll find:
           </h3>
           <ul className="space-y-1 text-sm text-gray-700 list-disc list-inside">
-            <li>Internships across tech, business, and non-profits</li>
-            <li>Entry-level roles for new grads &amp; career switchers</li>
-            <li>Hourly &amp; part-time jobs that fit student schedules</li>
+            <li>Active company pipelines for students &amp; early-career talent (0–5 years)</li>
+            <li>Internships across tech, business, marketing, and non-profits</li>
+            <li>Entry-level &amp; hourly roles for new grads and students</li>
           </ul>
         </div>
       </section>
@@ -1007,18 +1100,15 @@ export default function LandingPage() {
       <section className="bg-white">
         <div className="mx-auto max-w-6xl px-4 py-6 grid grid-cols-2 sm:grid-cols-4 gap-6 items-center text-center">
           <div className="text-sm text-gray-500">
-            Trusted by{" "}
-            <span className="font-semibold text-blue-900">2,000+</span> students
+            <span className="font-semibold text-blue-900">7,000+</span> student &amp; early-career members
           </div>
-          <div className="text-sm text-gray-500">Internships posted weekly</div>
+          <div className="text-sm text-gray-500">Active company pipelines</div>
           <div className="text-sm text-gray-500">
             Mentors &amp; peers worldwide
           </div>
           <div className="text-sm text-gray-500">Fast, supportive community</div>
         </div>
       </section>
-
-      {/* -------- Existing below-the-fold sections -------- */}
 
       {/* High-level Features */}
       <section id="features" className="bg-gray-50">
@@ -1031,8 +1121,8 @@ export default function LandingPage() {
             },
             {
               icon: "🎯",
-              title: "Find Opportunities",
-              desc: "Internships, freelance gigs, and entry-level roles tailored to you.",
+              title: "Match Into Pipelines",
+              desc: "Internships, company talent pools, and entry-level roles (0–5 yrs).",
             },
             {
               icon: "📚",
@@ -1230,16 +1320,16 @@ export default function LandingPage() {
           <div className="mt-8 grid grid-cols-1 md:grid-cols-3 gap-6">
             {[
               {
-                title: "Built for Students",
-                desc: "Everything targets your stage — not mid-career noise.",
+                title: "Built for Early-Career Talent",
+                desc: "Focused on students and early-career professionals (0–5 years) — not mid-career noise.",
               },
               {
-                title: "Distraction-Free",
-                desc: "Curated news & videos, clean viewing, zero spam.",
+                title: "Active Company Pipelines",
+                desc: "Get matched into ongoing talent pools and target roles — not just one-off job boards.",
               },
               {
                 title: "Action First",
-                desc: "Study Circles, Internships & jobs, and PitchPoint to get results fast.",
+                desc: "Study Circles, pipelines & jobs, pitch videos, and curated learning to move fast.",
               },
             ].map((b) => (
               <div key={b.title} className="p-6 bg-white border rounded-xl">
@@ -1298,7 +1388,11 @@ export default function LandingPage() {
               },
               {
                 q: "Who is YPropel for?",
-                a: "High school & university students, recent grads, and early-career professionals.",
+                a: "High school & university students, recent grads, and early-career professionals (0–5 years of experience).",
+              },
+              {
+                q: "How do active company pipelines work?",
+                a: "Once you sign up and complete your profile with your target role categories, skills, and projects, YPropel and partner employers can match you into active talent pipelines.",
               },
               {
                 q: "How long does sign-up take?",
@@ -1315,10 +1409,6 @@ export default function LandingPage() {
               {
                 q: "Do you list hourly jobs for HS students?",
                 a: "Yes. Curated, student-safe roles with simple applications.",
-              },
-              {
-                q: "How is YPropel different from other platforms?",
-                a: "We remove distractions, target student needs only, and help you act: circles, jobs, pitch videos, and curated learning.",
               },
             ].map((item) => (
               <details key={item.q} className="p-5 group">
@@ -1339,10 +1429,10 @@ export default function LandingPage() {
       <section className="bg-blue-900">
         <div className="mx-auto max-w-6xl px-4 py-12 text-center text-white">
           <h2 className="text-3xl font-extrabold">
-            Ready to launch your future?
+            Ready to join active company pipelines?
           </h2>
           <p className="mt-2 text-blue-100">
-            Join the student &amp; graduate community built to help you succeed.
+            Create your free profile and get matched for student &amp; early-career opportunities (0–5 years).
           </p>
           <button
             onClick={scrollToForm}
