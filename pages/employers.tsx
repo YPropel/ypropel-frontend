@@ -5,47 +5,41 @@ import { useRouter } from "next/router";
 
 const SALES_EMAIL = "ypropel@ypropel.com";
 
-function useMailtoForTwoFreeJobs() {
+function useMailtoForFoundingPartner() {
   return useMemo(() => {
-    const subject = "Y-Propel: Add 2 More Free Jobs (Month 1)";
+    const subject = "YPropel Founding Partner: Free Branded Profile & Open Pipeline Roles";
     const body = [
-      "Hi Y-Propel team,",
+      "Hi YPropel team,",
       "",
-      "Please add these 2 roles to our account as part of the month-1 offer:",
+      "We'd like to claim the Founding Partner offer (free branded company profile + up to 4–5 open pipeline roles + first 3 matched candidates free):",
       "",
       "Company name:",
-      "Contact name:",
-      "Contact email:",
-      "ATS / careers page (optional):",
+      "Contact name & title:",
+      "Work email:",
+      "Careers page / website:",
       "",
-      "Role 1",
-      "• Title:",
-      "• Location (Remote/City):",
-      "• Employment type (Intern/FT/PT):",
-      "• Description (3–6 bullets):",
+      "Target Pipeline Roles (0–5 years experience / internships):",
+      "• Role / Track 1:",
+      "• Role / Track 2:",
+      "• Role / Track 3:",
+      "• Role / Track 4 (optional):",
       "",
-      "Role 2",
-      "• Title:",
-      "• Location (Remote/City):",
-      "• Employment type (Intern/FT/PT):",
-      "• Description (3–6 bullets):",
-      "",
-      "Notes (timelines, must-haves, keywords):",
+      "Location (Remote / Hybrid / City):",
+      "Notes (must-have skills, graduation years, timelines):",
       "",
       "Thanks!",
     ].join("\n");
 
-    const href =
+    return (
       `mailto:${SALES_EMAIL}?` +
       `subject=${encodeURIComponent(subject)}&` +
-      `body=${encodeURIComponent(body)}`;
-
-    return href;
+      `body=${encodeURIComponent(body)}`
+    );
   }, []);
 }
 
-function EmailChip({ withLink = false }: { withLink?: boolean }) {
-  const mailto = useMailtoForTwoFreeJobs();
+function EmailChip({ withLink = false, darkBg = false }: { withLink?: boolean; darkBg?: boolean }) {
+  const mailto = useMailtoForFoundingPartner();
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(SALES_EMAIL);
@@ -56,21 +50,35 @@ function EmailChip({ withLink = false }: { withLink?: boolean }) {
   };
   return (
     <div className="flex flex-wrap items-center gap-2 text-sm">
-     
       {withLink && (
-        <span className="text-gray-600">
-          •{" "}
-          <a href={mailto} className="text-white underline hover:text-white">
-            Claim our special offer, Add 2 more free jobs  - Contact Us →
-          </a>
+        <span className={darkBg ? "text-emerald-50" : "text-gray-600"}>
+          <a
+            href={mailto}
+            className={
+              darkBg
+                ? "text-white underline font-semibold hover:text-emerald-100"
+                : "text-blue-900 underline font-semibold hover:text-blue-950"
+            }
+          >
+            Claim Founding Partner Offer (Free Branded Profile + 4–5 Open Pipeline Roles) →
+          </a>{" "}
+          •
         </span>
       )}
-       <a href={mailto} className="underline text-emerald-700">
+      <a
+        href={mailto}
+        className={darkBg ? "underline text-white" : "underline text-emerald-700 font-medium"}
+      >
         Email {SALES_EMAIL}
       </a>
       <button
+        type="button"
         onClick={copy}
-        className="px-2 py-1 text-xs rounded border border-gray-300 hover:bg-gray-50"
+        className={
+          darkBg
+            ? "px-2 py-1 text-xs rounded border border-white/40 text-white hover:bg-white/10"
+            : "px-2 py-1 text-xs rounded border border-gray-300 hover:bg-gray-50 text-gray-700"
+        }
       >
         Copy
       </button>
@@ -82,7 +90,7 @@ export default function EmployersLandingPage() {
   const router = useRouter();
   const pricingRef = useRef<HTMLDivElement | null>(null);
   const faqRef = useRef<HTMLDivElement | null>(null);
-  const mailto = useMailtoForTwoFreeJobs();
+  const mailto = useMailtoForFoundingPartner();
 
   const scrollTo = (el: HTMLElement | null) =>
     el?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -90,10 +98,10 @@ export default function EmployersLandingPage() {
   return (
     <>
       <Head>
-        <title>Hire Early-Career Talent | Y-Propel for Employers</title>
+        <title>Open Early-Career Talent Pipelines (0–5 Yrs) | YPropel for Employers</title>
         <meta
           name="description"
-          content="Create your company profile and post your first job for free. Limited-time: email us and we’ll add 2 more jobs free in your first month. Pay only for qualified applicants."
+          content="Access 7,000+ pre-screened students and early-career professionals (0–5 years) in Software Engineering, Product Management, Marketing, Social Media, and Cybersecurity. Start with a free branded company profile and your first 3 matched candidates free."
         />
       </Head>
 
@@ -103,8 +111,8 @@ export default function EmployersLandingPage() {
           <div className="flex items-center gap-3">
             <img src="/ypropel-logo.png" alt="YPropel" className="h-9 w-9" />
             <span className="font-semibold text-blue-900">YPropel</span>
-            <span className="ml-3 text-xs rounded-full bg-emerald-50 px-2.5 py-1 text-emerald-700">
-              Employers
+            <span className="ml-2 text-xs rounded-full bg-emerald-50 px-2.5 py-1 text-emerald-700 font-medium">
+              For Employers
             </span>
           </div>
           <nav className="hidden md:flex items-center gap-6 text-sm text-gray-700">
@@ -118,15 +126,29 @@ export default function EmployersLandingPage() {
               }}
               className="hover:text-blue-900"
             >
-              How it works
+              How Pipelines Work
+            </a>
+            <a
+              href="#talent-pools"
+              onClick={(e) => {
+                e.preventDefault();
+                document
+                  .getElementById("talent-pools")
+                  ?.scrollIntoView({ behavior: "smooth" });
+              }}
+              className="hover:text-blue-900"
+            >
+              Talent Pools
             </a>
             <button
+              type="button"
               onClick={() => scrollTo(pricingRef.current)}
               className="hover:text-blue-900"
             >
               Pricing
             </button>
             <button
+              type="button"
               onClick={() => scrollTo(faqRef.current)}
               className="hover:text-blue-900"
             >
@@ -136,119 +158,233 @@ export default function EmployersLandingPage() {
               Contact Sales
             </a>
           </nav>
-          <a
-            href="/employers/Create-Company"
-            className="hidden sm:inline-flex items-center justify-center rounded-lg px-4 py-2 text-white font-semibold bg-emerald-600 hover:bg-emerald-700 transition"
+          <button
+            type="button"
+            onClick={() => router.push("/CreateCompany")}
+            className="hidden sm:inline-flex items-center justify-center rounded-lg px-4 py-2 text-white font-semibold bg-emerald-600 hover:bg-emerald-700 transition text-sm"
           >
-            Create Company Profile
-          </a>
+            Create Free Company Profile
+          </button>
         </div>
       </header>
 
-      {/* Promo ribbon */}
+      {/* Founding Partner Promo Ribbon */}
       <div className="bg-emerald-600/10 border-y border-emerald-600/20">
-        <div className="mx-auto max-w-6xl px-4 py-2 text-center text-sm text-emerald-800">
-          Limited-time offer: Post your first job free — then{" "}
+        <div className="mx-auto max-w-6xl px-4 py-2 text-center text-sm text-emerald-900">
+          <strong>Founding Partner Offer:</strong> Get a free branded company profile, up to{" "}
+          <strong>4–5 open pipeline roles</strong>, and your{" "}
           <a className="underline font-semibold" href={mailto}>
-            email us and we’ll add 2 more jobs free
+            first 3 matched candidates free
           </a>{" "}
-          within your first month.
+          before any subscription.
         </div>
       </div>
 
       {/* Hero */}
       <section className="bg-gray-50">
-        <div className="mx-auto max-w-6xl px-4 py-14 md:py-20 grid md:grid-cols-2 gap-10 items-center">
+        <div className="mx-auto max-w-6xl px-4 py-12 md:py-16 grid md:grid-cols-2 gap-10 items-center">
           <div>
-            <h1 className="text-4xl md:text-5xl font-extrabold tracking-tight text-blue-900">
-              Hire early-career talent.{" "}
-              <span className="text-emerald-600">Pay only for applicants.</span>
+            <span className="inline-block rounded-full bg-blue-100 text-blue-900 text-xs font-semibold px-3 py-1 mb-3">
+              7,000+ Students &amp; Early-Career Professionals (0–5 Years)
+            </span>
+            <h1 className="text-3xl md:text-5xl font-extrabold tracking-tight text-blue-900 leading-tight">
+              Build an Always-On{" "}
+              <span className="text-emerald-600">Early-Career Talent Pipeline.</span>
             </h1>
-            <p className="mt-4 text-gray-700 text-lg leading-relaxed">
-              Create your company profile and post your first job for free. As a
-              special limited-time offer, email us and we’ll add 2 more jobs
-              for you at no cost during your first month. After that, pay only
-              for qualified applicants. No monthly fees. No wasted spend.
+            <p className="mt-4 text-gray-700 text-base md:text-lg leading-relaxed">
+              Stop sifting through hundreds of unqualified public resumes. YPropel connects
+              hiring teams directly with 7,000+ pre-screened students and early-career talent
+              (0–5 years of experience) who have already selected your target role categories.
             </p>
+            <p className="mt-2.5 text-sm md:text-base font-semibold text-blue-900">
+              Start as a Founding Partner: get a free branded company page, 4–5 open pipeline
+              roles, and your first 3 matched candidates on us.
+            </p>
+
             <div className="mt-6 flex flex-col sm:flex-row gap-3">
               <button
+                type="button"
                 onClick={() => router.push("/CreateCompany")}
                 className="w-full sm:w-auto rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold px-6 py-3"
               >
-                Create Company Profile
+                Create Free Company Profile
               </button>
               <button
+                type="button"
                 onClick={() => scrollTo(pricingRef.current)}
                 className="w-full sm:w-auto rounded-lg border border-gray-300 hover:border-blue-900 text-blue-900 font-semibold px-6 py-3 bg-white"
               >
-                See Pricing
+                See Partner Plans ($200–$250/mo)
               </button>
             </div>
 
-            {/* Inline email + copy with subtle link */}
-            <div className="mt-3">
+            <div className="mt-4">
               <EmailChip withLink />
             </div>
 
             <p className="mt-3 text-sm text-gray-500">
-              Already set up?{" "}
-              <a href="/employers/post" className="text-blue-900 underline">
-                Post your first job free →
+              Already have a company profile?{" "}
+              <a href="/employers/post" className="text-blue-900 underline font-medium">
+                Open a new pipeline role →
               </a>
             </p>
           </div>
-          <div className="aspect-video bg-white border rounded-xl grid place-items-center text-gray-400">
-            <span className="text-sm">Employer dashboard preview</span>
+
+          {/* Right-side Live Pipeline Snapshot Card */}
+          <div className="bg-white border border-blue-100 rounded-2xl shadow-md p-6 space-y-4">
+            <div className="flex items-center justify-between border-b pb-3">
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-wider text-emerald-700">
+                  Live Talent Pool Snapshot
+                </p>
+                <h2 className="text-lg font-bold text-blue-900">
+                  Pre-Opted-In Early-Career Candidates
+                </h2>
+              </div>
+              <span className="px-2.5 py-1 text-xs font-semibold rounded-full bg-blue-50 text-blue-900">
+                0–5 Yrs Exp
+              </span>
+            </div>
+
+            <div className="space-y-3">
+              {[
+                {
+                  track: "Software Engineering & AI",
+                  levels: "CS/Eng Students • New Grads • 1–5 Yrs",
+                  skills: "Python, TypeScript, React, SQL, Cloud",
+                },
+                {
+                  track: "Product Management & Strategy",
+                  levels: "APM • Junior PM • Business & Tech Grads",
+                  skills: "Roadmapping, Analytics, User Research, GTM",
+                },
+                {
+                  track: "Marketing, Social Media & Growth",
+                  levels: "Content, Paid Social, Brand & Digital Marketing",
+                  skills: "Campaigns, SEO, TikTok/LinkedIn Growth, Canva",
+                },
+                {
+                  track: "Cybersecurity & IT Operations",
+                  levels: "SOC Analysts • Security Interns • Junior Eng",
+                  skills: "Network Security, IAM, Compliance, Linux",
+                },
+              ].map((pool) => (
+                <div
+                  key={pool.track}
+                  className="p-3.5 rounded-xl bg-gray-50 border border-gray-100 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2"
+                >
+                  <div>
+                    <h3 className="text-sm font-bold text-blue-900">{pool.track}</h3>
+                    <p className="text-xs text-gray-600">{pool.levels}</p>
+                    <p className="text-[11px] text-gray-500 mt-0.5">Skills: {pool.skills}</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => router.push("/CreateCompany")}
+                    className="shrink-0 self-start sm:self-center px-3 py-1.5 rounded-full bg-blue-900 hover:bg-blue-950 text-white text-xs font-semibold"
+                  >
+                    Tap Pool →
+                  </button>
+                </div>
+              ))}
+            </div>
           </div>
         </div>
       </section>
 
-      {/* How it Works */}
+      {/* How Open Pipelines Work */}
       <section id="how" className="bg-white">
         <div className="mx-auto max-w-6xl px-4 py-12">
           <h2 className="text-3xl font-bold text-blue-900 text-center">
-            How it works
+            How YPropel Open Pipelines Work
           </h2>
-          <div className="mt-8 grid grid-cols-1 md:grid-cols-5 gap-4">
+          <p className="mt-2 text-center text-gray-600 max-w-2xl mx-auto text-sm md:text-base">
+            Keep a continuous pipeline warm for recurring internships, rotational programs, and
+            entry-level roles—before posting publicly.
+          </p>
+          <div className="mt-8 grid grid-cols-1 md:grid-cols-4 gap-5">
             {[
-              { icon: "🏢", title: "Create your company profile" },
-              { icon: "🆓", title: "Post your first job for free" },
-              { icon: "🎁", title: "We deliver your first applicants on us" },
               {
-                icon: "📧",
-                title: `Email ${SALES_EMAIL} and we’ll add 2 more jobs free (month 1)`,
+                step: "Step 1",
+                icon: "🏢",
+                title: "Launch Your Branded Company Page",
+                desc: "Showcase your team, culture, and early-career tracks free as a Founding Partner.",
               },
-              { icon: "✅", title: "Only pay when qualified candidates apply" },
+              {
+                step: "Step 2",
+                icon: "🎯",
+                title: "Open 4–5 Pipeline Tracks",
+                desc: "Define the target roles, skills, and graduation years you hire for year-round.",
+              },
+              {
+                step: "Step 3",
+                icon: "🎁",
+                title: "Receive 3 Matched Candidates Free",
+                desc: "We match and screen opted-in members from our 7,000+ pool and deliver your first 3 free.",
+              },
+              {
+                step: "Step 4",
+                icon: "🚀",
+                title: "Hire Directly & Scale Anytime",
+                desc: "Browse full member profiles (projects, coursework, target roles) and message talent directly.",
+              },
             ].map((s) => (
               <div
                 key={s.title}
-                className="p-5 border rounded-xl bg-gray-50 text-center"
+                className="p-5 border rounded-xl bg-gray-50 flex flex-col justify-between"
               >
-                <div className="text-3xl">{s.icon}</div>
-                <p className="mt-3 text-sm text-gray-800">{s.title}</p>
+                <div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-2xl">{s.icon}</span>
+                    <span className="text-xs font-bold uppercase text-emerald-700">
+                      {s.step}
+                    </span>
+                  </div>
+                  <h3 className="mt-3 text-base font-bold text-blue-900">{s.title}</h3>
+                  <p className="mt-1.5 text-sm text-gray-700">{s.desc}</p>
+                </div>
               </div>
             ))}
           </div>
         </div>
       </section>
 
-      {/* Why Y-Propel */}
-      <section className="bg-gray-50">
+      {/* Why YPropel */}
+      <section id="talent-pools" className="bg-gray-50">
         <div className="mx-auto max-w-6xl px-4 py-12">
           <h2 className="text-3xl font-bold text-blue-900 text-center">
-            Why Y-Propel
+            Why Hiring Teams Partner With YPropel
           </h2>
-        <div className="mt-8 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+          <div className="mt-8 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
             {[
-              { t: "Pay-per-applicant, not per month.", d: "Cost maps directly to real pipeline." },
-              { t: "Curated, early-career audience.", d: "Students and new grads only." },
-              { t: "Fewer unqualified resumes.", d: "Filtering and keyword matching reduce noise." },
-              { t: "Faster time-to-interview.", d: "Guaranteed minimum applicant delivery in month 1." },
-              { t: "Flexible scale.", d: "Turn volume up or down by applicant count, not seat licenses." },
+              {
+                t: "100% Focused on 0–5 Years Experience",
+                d: "Every member is a high school/college student, recent grad, or early-career professional—zero mid-career clutter.",
+              },
+              {
+                t: "Pre-Declared Target Roles",
+                d: "Members explicitly tag their target roles (Software, PM, Marketing, Social Media, Cybersecurity) so you only see aligned talent.",
+              },
+              {
+                t: "Richer Signal Than a 1-Page Resume",
+                d: "Inspect completed projects, coursework, volunteering, skills, and PitchPoint video introductions in one view.",
+              },
+              {
+                t: "Fill Roles Before Posting Publicly",
+                d: "Tap your open YPropel pipeline the moment headcount opens up—saving weeks of job board screening.",
+              },
+              {
+                t: "Simple Flat Monthly Pricing",
+                d: "Predictable $200–$250/month partner pricing—a fraction of traditional recruiter fees or enterprise job board seats.",
+              },
+              {
+                t: "Zero-Risk Founding Trial",
+                d: "Test candidate quality with a free company profile, 4–5 open pipeline roles, and 3 free matched candidates first.",
+              },
             ].map((f) => (
               <div key={f.t} className="p-6 bg-white border rounded-xl shadow-sm">
                 <h3 className="text-lg font-semibold text-blue-900">{f.t}</h3>
-                <p className="mt-2 text-gray-700">{f.d}</p>
+                <p className="mt-2 text-sm text-gray-700">{f.d}</p>
               </div>
             ))}
           </div>
@@ -259,83 +395,127 @@ export default function EmployersLandingPage() {
       <section id="pricing" ref={pricingRef} className="bg-white">
         <div className="mx-auto max-w-6xl px-4 py-12">
           <h2 className="text-3xl font-bold text-blue-900 text-center">
-            Pricing (simple & transparent)
+            Simple, Transparent Partner Pricing
           </h2>
+          <p className="mt-2 text-center text-gray-600 text-sm md:text-base">
+            Start free with your first 3 matched candidates—upgrade only when you see the quality.
+          </p>
 
           <div className="mt-8 grid grid-cols-1 lg:grid-cols-3 gap-6">
-            {/* Free to start */}
-            <div className="p-6 border rounded-xl bg-gray-50">
-              <h3 className="text-xl font-semibold text-blue-900">Free to start</h3>
-              <ul className="mt-3 space-y-2 text-gray-700 list-disc list-inside">
-                <li>Create your company profile</li>
-                <li>Post your first job free (month 1)</li>
-                <li>
-                  Limited-time:{" "}
-                  <a className="underline" href={mailto}>
-                    email us to add 2 more jobs free
-                  </a>
-                </li>
-                <li>Basic company profile & job board placement</li>
-              </ul>
-              <div className="mt-2">
-                <EmailChip />
+            {/* Founding Partner Trial */}
+            <div className="p-6 border-2 border-emerald-500 rounded-xl bg-emerald-50/40 flex flex-col justify-between">
+              <div>
+                <span className="inline-block text-xs font-bold uppercase px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
+                  Start Here
+                </span>
+                <h3 className="mt-2 text-xl font-bold text-blue-900">
+                  Founding Partner Trial
+                </h3>
+                <p className="mt-1 text-2xl font-extrabold text-emerald-700">$0</p>
+                <ul className="mt-4 space-y-2 text-sm text-gray-700 list-disc list-inside">
+                  <li>Free branded company profile page</li>
+                  <li>Up to 4–5 open talent pipeline roles</li>
+                  <li>First 3 pre-screened matched candidates free</li>
+                  <li>No credit card or long-term contract required</li>
+                </ul>
+              </div>
+              <div className="mt-6">
+                <button
+                  type="button"
+                  onClick={() => router.push("/CreateCompany")}
+                  className="w-full rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold py-2.5 text-sm"
+                >
+                  Start Free Trial
+                </button>
               </div>
             </div>
 
-            {/* Pay per applicant */}
-            <div className="p-6 border rounded-xl bg-gray-50">
-              <h3 className="text-xl font-semibold text-blue-900">
-                Then, pay per qualified applicant
-              </h3>
-              <ul className="mt-3 space-y-2 text-gray-700 list-disc list-inside">
-                
-                <li>Volume discounts</li>
-                <li>Billed weekly based on delivered applicants</li>
-              </ul>
+            {/* Growth Pipeline Partner */}
+            <div className="p-6 border-2 border-blue-900 rounded-xl bg-white shadow-md flex flex-col justify-between">
+              <div>
+                <span className="inline-block text-xs font-bold uppercase px-2.5 py-0.5 rounded-full bg-blue-100 text-blue-900">
+                  Most Popular
+                </span>
+                <h3 className="mt-2 text-xl font-bold text-blue-900">
+                  Pipeline Partner
+                </h3>
+                <p className="mt-1 text-2xl font-extrabold text-blue-900">
+                  $200–$250 <span className="text-sm font-normal text-gray-600">/ month</span>
+                </p>
+                <ul className="mt-4 space-y-2 text-sm text-gray-700 list-disc list-inside">
+                  <li>Unlimited open early-career talent pipelines</li>
+                  <li>Full directory search across 7,000+ members</li>
+                  <li>Direct candidate messaging &amp; resume access</li>
+                  <li>Featured company placement to opted-in talent</li>
+                  <li>Cancel anytime — no per-hire placement fees</li>
+                </ul>
+              </div>
+              <div className="mt-6">
+                <a
+                  href={mailto}
+                  className="block text-center w-full rounded-lg bg-blue-900 hover:bg-blue-950 text-white font-semibold py-2.5 text-sm"
+                >
+                  Activate Partner Plan →
+                </a>
+              </div>
             </div>
 
-            {/* Add-ons */}
-            <div className="p-6 border rounded-xl bg-gray-50">
-              <h3 className="text-xl font-semibold text-blue-900">Optional add-ons</h3>
-              <ul className="mt-3 space-y-2 text-gray-700 list-disc list-inside">
-                <li>Resume Access + Search</li>
-                <li>Boosted Distribution (newsletter + featured)</li>
-                <li>Priority Screening (human review)</li>
-              </ul>
+            {/* Custom / Multi-Team */}
+            <div className="p-6 border rounded-xl bg-gray-50 flex flex-col justify-between">
+              <div>
+                <span className="inline-block text-xs font-bold uppercase px-2.5 py-0.5 rounded-full bg-gray-200 text-gray-800">
+                  High-Volume Hiring
+                </span>
+                <h3 className="mt-2 text-xl font-bold text-blue-900">
+                  Custom Campus &amp; Cohort Plan
+                </h3>
+                <p className="mt-1 text-2xl font-extrabold text-blue-900">Custom</p>
+                <ul className="mt-4 space-y-2 text-sm text-gray-700 list-disc list-inside">
+                  <li>Dedicated human candidate screening &amp; shortlists</li>
+                  <li>Virtual job fair &amp; university cohort spotlights</li>
+                  <li>PitchPoint video pitch screening prompts</li>
+                  <li>Multi-recruiter seats &amp; custom CSV/ATS exports</li>
+                </ul>
+              </div>
+              <div className="mt-6">
+                <a
+                  href={mailto}
+                  className="block text-center w-full rounded-lg border border-blue-900 text-blue-900 hover:bg-blue-50 font-semibold py-2.5 text-sm"
+                >
+                  Contact {SALES_EMAIL}
+                </a>
+              </div>
             </div>
           </div>
-
-          <p className="mt-4 text-xs text-gray-500">
-            <strong>Note:</strong> “qualified applicant” = meets your must-have criteria set in the posting (location,
-            availability, skills/keywords).
-          </p>
         </div>
       </section>
 
-      {/* Launch Offer */}
+      {/* Founding Offer Banner */}
       <section className="bg-emerald-600">
         <div className="mx-auto max-w-6xl px-4 py-10 text-white">
           <div className="grid md:grid-cols-2 gap-6 items-center">
             <div>
-              <h3 className="text-2xl md:text-3xl font-extrabold">Launch Offer (low risk)</h3>
-              <ul className="mt-3 space-y-1 list-disc list-inside text-emerald-50">
-                <li>Create your company profile + post 1 job free</li>
-                <li>Email us and we’ll add 2 more jobs free in month 1</li>
-                <li>Guaranteed 30 qualified applicants in month 1</li>
-                <li>Continue only if quality meets your bar. After the free pool, pay per applicant.</li>
+              <h3 className="text-2xl md:text-3xl font-extrabold">
+                Founding Partner Offer (Zero Risk)
+              </h3>
+              <ul className="mt-3 space-y-1.5 list-disc list-inside text-emerald-50 text-sm md:text-base">
+                <li>Free branded company profile on YPropel</li>
+                <li>Up to 4–5 open talent pipeline roles set up for your team</li>
+                <li>Your first 3 pre-screened matched candidates delivered free</li>
+                <li>Continue at $200–$250/mo only if candidate quality meets your bar</li>
               </ul>
             </div>
-            <div className="flex flex-col sm:flex-row gap-3 justify-end md:justify-start">
-              <a
-                href="/CreateCompany"
+            <div className="flex flex-col sm:flex-row gap-3 md:justify-end">
+              <button
+                type="button"
+                onClick={() => router.push("/CreateCompany")}
                 className="inline-flex items-center justify-center rounded-lg bg-white text-emerald-700 font-semibold px-6 py-3 hover:bg-emerald-50"
               >
-                Create Company Profile
-              </a>
-              {/* removed the separate button; keep subtle inline link under */}
+                Create Free Company Profile
+              </button>
             </div>
-            <div className="md:col-span-2 mt-2">
-              <EmailChip withLink />
+            <div className="md:col-span-2 mt-1">
+              <EmailChip withLink darkBg />
             </div>
           </div>
         </div>
@@ -348,24 +528,24 @@ export default function EmployersLandingPage() {
           <div className="mt-6 divide-y divide-gray-200 border rounded-xl bg-white">
             {[
               {
-                q: "How do you verify ‘qualified’?",
-                a: "Keyword and rules-based screening against your must-haves. Optional human review.",
+                q: "What makes YPropel different from traditional job boards?",
+                a: "Instead of waiting for cold applicants on one-off postings, YPropel maintains continuous talent pipelines of 7,000+ students and early-career professionals (0–5 years) who have already declared their target roles and opted into company matching.",
               },
               {
-                q: "What if quality isn’t there in month 1?",
-                a: "You can stop after your free applicants. No monthly fee, no lock-in.",
+                q: "What is included in the Founding Partner trial?",
+                a: "You get a free branded company profile, up to 4–5 open pipeline roles, and your first 3 matched candidates delivered free so you can evaluate candidate quality firsthand.",
               },
               {
-                q: "Can we scale up quickly?",
-                a: "Yes. Choose your target applicant count per role. Volume tiers lower the per-applicant price.",
+                q: "What happens after our first 3 free matched candidates?",
+                a: "If you love the talent quality, you can continue on our Pipeline Partner plan ($200–$250/month) for unlimited open pipelines, full member directory search, and direct messaging. There are no placement fees or long-term contracts.",
               },
               {
-                q: "What about unlimited postings?",
-                a: "You can post as many roles as you like. Billing is based on delivered qualified applicants, not number of postings.",
+                q: "Which roles and backgrounds are strongest on YPropel?",
+                a: "Our 7,000+ community spans internships, new grads, and 0–5 year professionals across Software Engineering, Product Management, Marketing, Social Media, Cybersecurity, Finance, and Business Operations.",
               },
               {
-                q: "Do you integrate with our ATS?",
-                a: "CSV export and webhook options at launch; ATS integrations prioritized by demand.",
+                q: "Can your team help set up our company page and pipeline roles?",
+                a: `Yes—email ${SALES_EMAIL} with your careers page or 4–5 target roles and we will set up your branded profile and start matching candidates for you.`,
               },
             ].map((item) => (
               <details key={item.q} className="p-5 group">
@@ -373,7 +553,7 @@ export default function EmployersLandingPage() {
                   {item.q}{" "}
                   <span className="text-gray-400 group-open:rotate-180 transition">⌄</span>
                 </summary>
-                <p className="mt-2 text-gray-700">{item.a}</p>
+                <p className="mt-2 text-gray-700 text-sm md:text-base">{item.a}</p>
               </details>
             ))}
           </div>
@@ -384,22 +564,23 @@ export default function EmployersLandingPage() {
       <section className="bg-blue-900">
         <div className="mx-auto max-w-6xl px-4 py-12 text-center text-white">
           <h2 className="text-3xl font-extrabold">
-            Hire early-career talent without subscriptions.
+            Start building your early-career pipeline today.
           </h2>
-          <p className="mt-2 text-blue-100">
-            Start with a free company profile and your first job on us. Limited-time: email us and we’ll add 2 more free
-            postings in your first month. After that, pay only for qualified applicants.
+          <p className="mt-2 text-blue-100 max-w-2xl mx-auto">
+            Claim your free branded company profile, open 4–5 talent pipelines, and meet your
+            first 3 matched candidates on us.
           </p>
           <div className="mt-6 flex items-center justify-center gap-3">
-            <a
-              href="/CreateCompany"
+            <button
+              type="button"
+              onClick={() => router.push("/CreateCompany")}
               className="inline-flex items-center justify-center rounded-lg bg-emerald-600 hover:bg-emerald-700 px-6 py-3 font-semibold"
             >
-              Create Company Profile
-            </a>
+              Create Free Company Profile
+            </button>
           </div>
-          <div className="mt-3">
-            <EmailChip withLink />
+          <div className="mt-4 flex justify-center">
+            <EmailChip withLink darkBg />
           </div>
         </div>
       </section>
