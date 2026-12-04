@@ -49,34 +49,32 @@ const BEFORE_2015_VALUE = 2014;
 const GRADUATION_YEARS = Array.from({ length: 18 }, (_, idx) => 2015 + idx); // 2015–2032
 
 function SavedSelectionPills({
-  label = "Saved:",
   items,
-  emptyText = "None",
+  emptyText = "Saved: None",
 }: {
-  label?: string;
   items: string[];
   emptyText?: string;
 }) {
   const cleaned = items.filter((item) => typeof item === "string" && item.trim() !== "");
   return (
-    <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-      <span className="text-xs font-semibold text-gray-600">{label}</span>
+    <div className="flex flex-wrap gap-2 mt-2">
       {cleaned.length > 0 ? (
         cleaned.map((item) => (
           <span
             key={item}
-            className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-blue-100 text-blue-800"
+            className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium bg-blue-100 text-blue-800"
           >
-            {item}
+            Saved: {item}
           </span>
         ))
       ) : (
-        <span className="text-xs text-gray-500">{emptyText}</span>
+        <span className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium bg-gray-100 text-gray-600">
+          {emptyText}
+        </span>
       )}
     </div>
   );
 }
-
 function EditMemberForm({
   memberId,
   onUpdateSuccess,
