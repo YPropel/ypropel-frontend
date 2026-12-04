@@ -32,6 +32,7 @@ type Member = {
   experience_level?: string;
   major?: string;
   major_id?: number | null;
+  major_other?: string | null;
   university?: string;
   graduation_year?: number | null;
   title?: string;
@@ -43,8 +44,11 @@ type Member = {
   state?: string;
   city?: string;
   birthdate?: string;
+  open_to_opportunities?: boolean;
+  pipeline_opt_in?: boolean;
   target_roles?: string[];
   target_role_other?: string | null;
+  resume_url?: string | null;
 };
 
 const BEFORE_2015_VALUE = 2014;
@@ -66,7 +70,6 @@ function getMemberTargetRoles(member: Member): string[] {
   return Array.from(new Set([...roles, ...other]));
 }
 
-// Helper component for expandable text
 function ExpandableText({ text }: { text: string }) {
   const [expanded, setExpanded] = useState(false);
   const maxLength = 100;
@@ -138,10 +141,11 @@ export default function MembersDirectory() {
 
   const majorMap = new Map<string | number, string>();
   members.forEach((m) => {
-    if (m.major_id != null && m.major) {
-      majorMap.set(m.major_id, m.major);
-    } else if (m.major) {
-      majorMap.set(m.major, m.major);
+    const majorDisplay = m.major_other || m.major;
+    if (m.major_id != null && majorDisplay) {
+      majorMap.set(m.major_id, majorDisplay);
+    } else if (majorDisplay) {
+      majorMap.set(majorDisplay, majorDisplay);
     }
   });
   const majorOptionsCombined = Array.from(majorMap.entries()).map(([key, name]) => ({
@@ -171,7 +175,7 @@ export default function MembersDirectory() {
       filtered = filtered.filter(
         (m) =>
           String(m.major_id) === String(majorFilter) ||
-          m.major === majorFilter
+          (m.major_other || m.major) === majorFilter
       );
     }
 
@@ -277,6 +281,7 @@ export default function MembersDirectory() {
           filteredMembers.map((member) => {
             const gradYearLabel = formatGraduationYear(member.graduation_year);
             const targetRoles = getMemberTargetRoles(member);
+            const majorDisplay = member.major_other || member.major;
 
             return (
               <div
@@ -296,13 +301,13 @@ export default function MembersDirectory() {
                   )}
 
                   {(member.experience_level ||
-                    member.major ||
+                    majorDisplay ||
                     member.university ||
                     gradYearLabel) && (
                     <p className="text-sm text-gray-600">
                       {[
                         member.experience_level,
-                        member.major,
+                        majorDisplay,
                         member.university,
                         gradYearLabel ? `Class of ${gradYearLabel}` : null,
                       ]
@@ -360,7 +365,7 @@ export default function MembersDirectory() {
         )}
       </div>
 
-      {/* Read-only Member Profile Modal */}
+      {/* Full Read-only Member Profile Modal */}
       {viewingMember && (
         <div
           className="fixed inset-0 bg-black bg-opacity-50 flex justify-center items-center z-50 p-4"
@@ -379,13 +384,14 @@ export default function MembersDirectory() {
               &times;
             </button>
 
-            <div className="flex items-center gap-4 border-b pb-4 mb-4">
+            {/* Header: Avatar, Name, Title, Experience & Opportunity Status */}
+            <div className="flex items-start gap-4 border-b pb-4 mb-4">
               <Avatar
                 name={viewingMember.name}
                 photoUrl={viewingMember.photo_url}
                 size={80}
               />
-              <div>
+              <div className="flex-grow">
                 <h2 className="text-2xl font-bold text-[#001f3f]">
                   {viewingMember.name}
                 </h2>
@@ -394,93 +400,161 @@ export default function MembersDirectory() {
                     {viewingMember.title}
                   </p>
                 )}
-                {viewingMember.experience_level && (
-                  <span className="inline-block mt-1 px-2.5 py-0.5 text-xs font-semibold rounded-full bg-blue-100 text-blue-800">
-                    {viewingMember.experience_level}
-                  </span>
+                {viewingMember.tagline && (
+                  <p className="text-sm text-gray-600 mt-0.5">
+                    {viewingMember.tagline}
+                  </p>
                 )}
+                <div className="flex flex-wrap gap-2 mt-2">
+                  {viewingMember.experience_level && (
+                    <span className="inline-block px-2.5 py-0.5 text-xs font-semibold rounded-full bg-blue-100 text-blue-800">
+                      {viewingMember.experience_level}
+                    </span>
+                  )}
+                  {viewingMember.open_to_opportunities !== false && (
+                    <span className="inline-block px-2.5 py-0.5 text-xs font-semibold rounded-full bg-green-100 text-green-800">
+                      Open to Opportunities
+                    </span>
+                  )}
+                  {viewingMember.pipeline_opt_in !== false && (
+                    <span className="inline-block px-2.5 py-0.5 text-xs font-semibold rounded-full bg-indigo-100 text-indigo-800">
+                      Active in Company Pipelines
+                    </span>
+                  )}
+                </div>
               </div>
             </div>
 
-            <div className="space-y-3 text-sm text-gray-800">
-              {getMemberTargetRoles(viewingMember).length > 0 && (
-                <div>
-                  <strong>Target Roles:</strong>
-                  <div className="flex flex-wrap gap-1.5 mt-1">
-                    {getMemberTargetRoles(viewingMember).map((role) => (
-                      <span
-                        key={role}
-                        className="px-2.5 py-0.5 text-xs font-medium rounded-full bg-blue-50 text-blue-800 border border-blue-200"
-                      >
-                        {role}
-                      </span>
-                    ))}
-                  </div>
+            {/* Target Roles / Job Categories */}
+            <div className="mb-4 pb-4 border-b">
+              <h3 className="text-xs font-bold uppercase tracking-wider text-gray-500 mb-2">
+                Target Roles &amp; Pipeline Interests
+              </h3>
+              {getMemberTargetRoles(viewingMember).length > 0 ? (
+                <div className="flex flex-wrap gap-1.5">
+                  {getMemberTargetRoles(viewingMember).map((role) => (
+                    <span
+                      key={role}
+                      className="px-2.5 py-1 text-xs font-medium rounded-full bg-blue-50 text-blue-800 border border-blue-200"
+                    >
+                      {role}
+                    </span>
+                  ))}
                 </div>
+              ) : (
+                <p className="text-sm text-gray-500">No target roles specified yet.</p>
               )}
-              {viewingMember.university && (
-                <p>
-                  <strong>University:</strong> {viewingMember.university}
-                </p>
-              )}
-              {formatGraduationYear(viewingMember.graduation_year) && (
-                <p>
-                  <strong>Graduation Year:</strong>{" "}
-                  {formatGraduationYear(viewingMember.graduation_year)}
-                </p>
-              )}
-              {viewingMember.major && (
-                <p>
-                  <strong>Major:</strong> {viewingMember.major}
-                </p>
-              )}
-              {viewingMember.company && (
-                <p>
-                  <strong>Company:</strong> {viewingMember.company}
-                </p>
-              )}
-              {(viewingMember.city || viewingMember.state || viewingMember.country) && (
-                <p>
-                  <strong>Location:</strong>{" "}
+            </div>
+
+            {/* Overview Grid: Education, Work & Location */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm text-gray-800 mb-4 pb-4 border-b">
+              <div>
+                <span className="block text-xs font-semibold text-gray-500">University</span>
+                <span>{viewingMember.university || "Not provided"}</span>
+              </div>
+              <div>
+                <span className="block text-xs font-semibold text-gray-500">
+                  Graduation Year
+                </span>
+                <span>
+                  {formatGraduationYear(viewingMember.graduation_year) || "Not provided"}
+                </span>
+              </div>
+              <div>
+                <span className="block text-xs font-semibold text-gray-500">Major</span>
+                <span>
+                  {viewingMember.major_other || viewingMember.major || "Not provided"}
+                </span>
+              </div>
+              <div>
+                <span className="block text-xs font-semibold text-gray-500">
+                  Experience Level
+                </span>
+                <span>{viewingMember.experience_level || "Not provided"}</span>
+              </div>
+              <div>
+                <span className="block text-xs font-semibold text-gray-500">
+                  Current / Past Company
+                </span>
+                <span>{viewingMember.company || "Not provided"}</span>
+              </div>
+              <div>
+                <span className="block text-xs font-semibold text-gray-500">Location</span>
+                <span>
                   {[viewingMember.city, viewingMember.state, viewingMember.country]
                     .filter(Boolean)
-                    .join(", ")}
+                    .join(", ") || "Not provided"}
+                </span>
+              </div>
+            </div>
+
+            {/* Detailed Sections: Skills, Courses, Projects, Volunteering */}
+            <div className="space-y-4 text-sm text-gray-800">
+              <div>
+                <h3 className="text-xs font-bold uppercase tracking-wider text-gray-500">
+                  Skills
+                </h3>
+                <p className="mt-1 whitespace-pre-line text-gray-700">
+                  {viewingMember.skills && viewingMember.skills.trim() !== ""
+                    ? viewingMember.skills
+                    : "Not provided"}
                 </p>
-              )}
-              {viewingMember.skills && (
+              </div>
+
+              <div>
+                <h3 className="text-xs font-bold uppercase tracking-wider text-gray-500">
+                  Courses Completed
+                </h3>
+                <p className="mt-1 whitespace-pre-line text-gray-700">
+                  {viewingMember.courses_completed &&
+                  viewingMember.courses_completed.trim() !== ""
+                    ? viewingMember.courses_completed
+                    : "Not provided"}
+                </p>
+              </div>
+
+              <div>
+                <h3 className="text-xs font-bold uppercase tracking-wider text-gray-500">
+                  Projects Completed
+                </h3>
+                <p className="mt-1 whitespace-pre-line text-gray-700">
+                  {viewingMember.projects_completed &&
+                  viewingMember.projects_completed.trim() !== ""
+                    ? viewingMember.projects_completed
+                    : "Not provided"}
+                </p>
+              </div>
+
+              <div>
+                <h3 className="text-xs font-bold uppercase tracking-wider text-gray-500">
+                  Volunteering Work
+                </h3>
+                <p className="mt-1 whitespace-pre-line text-gray-700">
+                  {viewingMember.volunteering_work &&
+                  viewingMember.volunteering_work.trim() !== ""
+                    ? viewingMember.volunteering_work
+                    : "Not provided"}
+                </p>
+              </div>
+
+              {viewingMember.resume_url && (
                 <div>
-                  <strong>Skills:</strong>
-                  <p className="mt-1 whitespace-pre-line text-gray-700">
-                    {viewingMember.skills}
-                  </p>
-                </div>
-              )}
-              {viewingMember.courses_completed && (
-                <div>
-                  <strong>Courses Completed:</strong>
-                  <p className="mt-1 whitespace-pre-line text-gray-700">
-                    {viewingMember.courses_completed}
-                  </p>
-                </div>
-              )}
-              {viewingMember.projects_completed && (
-                <div>
-                  <strong>Projects Completed:</strong>
-                  <p className="mt-1 whitespace-pre-line text-gray-700">
-                    {viewingMember.projects_completed}
-                  </p>
-                </div>
-              )}
-              {viewingMember.volunteering_work && (
-                <div>
-                  <strong>Volunteering Work:</strong>
-                  <p className="mt-1 whitespace-pre-line text-gray-700">
-                    {viewingMember.volunteering_work}
-                  </p>
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-gray-500">
+                    Resume
+                  </h3>
+                  <a
+                    href={viewingMember.resume_url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-block mt-1 text-blue-600 hover:underline font-medium"
+                  >
+                    View / Download Resume
+                  </a>
                 </div>
               )}
             </div>
 
+            {/* Footer Buttons */}
             <div className="mt-6 pt-4 border-t flex justify-end gap-3">
               <button
                 type="button"
