@@ -648,10 +648,19 @@ export default function LandingPage() {
               </h1>
 
               <p className="mt-3 text-gray-700 text-base md:text-lg">
-                Instead of waiting on one-off job boards alone, build your profile and pick your
-                target roles so YPropel and partner teams can match you to internships and
-                early-career opportunities (0–5 years of experience).
-              </p>
+                  Instead of waiting on one-off job boards alone, browse daily internships and
+                  entry-level to 5-year jobs, build your profile, and pick your target roles so
+                  YPropel and partner teams can match you to internships and early-career
+                  opportunities (0–5 years of experience)—and{" "}
+                  <span className="font-semibold text-blue-900">
+                    we&apos;ll let you know as soon as you&apos;re selected.
+                  </span>
+                </p>
+
+                <p className="mt-2.5 text-sm md:text-base font-semibold text-emerald-700">
+                  We maintain an open pipeline with companies for any role that opens up—before
+                  it&apos;s posted anywhere else.
+                </p>
 
               <div className="mt-4 flex flex-wrap justify-center md:justify-start gap-3">
                 <button
