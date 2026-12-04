@@ -9,6 +9,7 @@ type Member = {
   password_hash?: string;
   title?: string;
   university?: string;
+  graduation_year?: number | null;
   major?: string; // legacy fallback, not used for new input
   major_id?: number | null; // new field
   major_other?: string | null; // new field
@@ -43,6 +44,8 @@ type StateType = {
   abbreviation: string;
   name: string;
 };
+
+const GRADUATION_YEARS = Array.from({ length: 12 }, (_, idx) => 2021 + idx); // 2021–2032
 
 function EditMemberForm({
   memberId,
@@ -245,6 +248,12 @@ function EditMemberForm({
 
     if (name === "experience_level") {
       setEditableExperienceLevel(value);
+    }
+
+    if (name === "graduation_year") {
+      const parsedYear = value ? Number(value) : null;
+      setMember((prev) => (prev ? { ...prev, graduation_year: parsedYear } : prev));
+      return;
     }
 
     setMember((prev) => (prev ? { ...prev, [name]: value } : prev));
@@ -611,6 +620,24 @@ function EditMemberForm({
             onChange={handleChange}
             className="w-full p-2 border rounded"
           />
+        </label>
+
+        {/* Graduation Year */}
+        <label className="block mb-2">
+          Graduation Year (Students &amp; Recent Grads):
+          <select
+            name="graduation_year"
+            value={member.graduation_year ? String(member.graduation_year) : ""}
+            onChange={handleChange}
+            className="w-full p-2 border rounded"
+          >
+            <option value="">-- Select Graduation Year --</option>
+            {GRADUATION_YEARS.map((yr) => (
+              <option key={yr} value={yr}>
+                {yr}
+              </option>
+            ))}
+          </select>
         </label>
 
         {/* Major */}
