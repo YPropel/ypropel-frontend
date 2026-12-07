@@ -26,7 +26,7 @@ const CreateCompany = () => {
   useEffect(() => {
     const token = localStorage.getItem("token");
     if (!token) {
-      router.replace(`/employer-signup?redirect=${encodeURIComponent("/CreateCompany")}`);
+      router.replace(`/?view=login&redirect=${encodeURIComponent("/CreateCompany")}`);
       return;
     }
     setCheckingAuth(false);
@@ -69,7 +69,7 @@ const CreateCompany = () => {
 
     const token = localStorage.getItem("token");
     if (!token) {
-      router.push(`/employer-signup?redirect=${encodeURIComponent("/CreateCompany")}`);
+      router.push(`/?view=login&redirect=${encodeURIComponent("/CreateCompany")}`);
       return;
     }
 
@@ -111,6 +111,10 @@ const CreateCompany = () => {
       if (errorData.error === "You already have a company profile.") {
         setError(errorData.error);
         setCompanyExists(true);
+      } else if (response.status === 403 && errorData.requiresEmailVerification) {
+        setError(
+          "Please verify your email address before creating a company profile. Check your inbox and spam/junk folder."
+        );
       } else {
         setError(errorData.error || "Failed to create company profile.");
       }
@@ -134,7 +138,7 @@ const CreateCompany = () => {
   if (checkingAuth) {
     return (
       <div className="min-h-screen bg-gray-50 flex items-center justify-center text-gray-600">
-        Checking employer account...
+        Checking account...
       </div>
     );
   }
@@ -145,7 +149,7 @@ const CreateCompany = () => {
         <div className="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm">
           <div className="bg-gradient-to-r from-blue-900 to-blue-600 px-6 py-8 text-white sm:px-10">
             <span className="text-xs font-semibold uppercase tracking-wider text-emerald-200">
-              Step 2 of 2 • Branded Company Profile
+              Branded Company Profile
             </span>
             <h1 className="mt-1 text-3xl font-bold">Create Your Company Profile</h1>
             <p className="mt-2 text-blue-100">
