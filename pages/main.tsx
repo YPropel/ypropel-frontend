@@ -151,7 +151,7 @@ export default function LandingPage({
   const router = useRouter();
 
   // Employer portal link destination
-  const [employerHref, setEmployerHref] = useState("/EmployerSignup");
+  const [employerHref, setEmployerHref] = useState("/employers");
 
   // Member email verification state
   const [verificationSent, setVerificationSent] = useState(false);
@@ -196,7 +196,7 @@ export default function LandingPage({
     } else if (token) {
       setEmployerHref("/CreateCompany");
     } else {
-      setEmployerHref("/EmployerSignup");
+      setEmployerHref("/employers");
     }
   }, []);
 
