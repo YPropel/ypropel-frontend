@@ -34,7 +34,7 @@ const sidebarMenu = [
     items: [
       { label: "Home", href: "/", icon: <FaHome /> },
       { label: "Latest News & Updates", href: "/news-updates", icon: <FaNewspaper /> },
-      { label: "Latest Job Opportunities", href: "/apply-to-jobs", icon: <FaBriefcase /> },
+      { label: "Jobs & Internships (0–5 Yrs)", href: "/apply-to-jobs", icon: <FaBriefcase /> },
       { label: "Discussion Board & Study Circle", href: "/discussion-board", icon: <FaComments /> },
       { label: "Upload Your Resume", href: "/upload-resume", icon: <FaFileUpload /> },
       { label: "PitchPoint Video Hub", href: "/pitchpoint", icon: <FaVideo /> },
