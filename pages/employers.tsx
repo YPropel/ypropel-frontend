@@ -100,11 +100,11 @@ export default function EmployersLandingPage() {
       const token = localStorage.getItem("token");
       const companyId = localStorage.getItem("companyId");
       if (token && companyId) {
-        router.push(`/company/${companyId}`);
+        router.push(`/company/${companyId}`).catch(() => {});
         return;
       }
     }
-    router.push("/CreateCompany?role=employer");
+    router.push("/CreateCompany?role=employer").catch(() => {});
   };
 
   return (
@@ -261,21 +261,25 @@ export default function EmployersLandingPage() {
             <div className="space-y-3">
               {[
                 {
+                  poolKey: "software-engineering",
                   track: "Software Engineering & AI",
                   levels: "CS/Eng Students • New Grads • 1–5 Yrs",
                   skills: "Python, TypeScript, React, SQL, Cloud",
                 },
                 {
+                  poolKey: "product-management",
                   track: "Product Management & Strategy",
                   levels: "APM • Junior PM • Business & Tech Grads",
                   skills: "Roadmapping, Analytics, User Research, GTM",
                 },
                 {
+                  poolKey: "marketing-growth",
                   track: "Marketing, Social Media & Growth",
                   levels: "Content, Paid Social, Brand & Digital Marketing",
                   skills: "Campaigns, SEO, TikTok/LinkedIn Growth, Canva",
                 },
                 {
+                  poolKey: "cybersecurity",
                   track: "Cybersecurity & IT Operations",
                   levels: "SOC Analysts • Security Interns • Junior Eng",
                   skills: "Network Security, IAM, Compliance, Linux",
@@ -292,7 +296,7 @@ export default function EmployersLandingPage() {
                   </div>
                   <button
                     type="button"
-                    onClick={handleGoToCreateCompany}
+                    onClick={() => router.push(`/pipeline?pool=${pool.poolKey}`).catch(() => {})}
                     className="shrink-0 self-start sm:self-center px-3 py-1.5 rounded-full bg-blue-900 hover:bg-blue-950 text-white text-xs font-semibold"
                   >
                     Tap Pool →
