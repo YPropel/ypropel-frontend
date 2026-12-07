@@ -353,7 +353,7 @@ export default function LandingPage({
         callback: handleGoogleCallback,
       });
 
-      const opts = { theme: "outline", size: "large", width: 280 };
+      const opts = { theme: "outline", size: "large", width: 290 };
 
       if (view === AuthView.Login) {
         loginDivs.forEach((div) =>
@@ -365,7 +365,7 @@ export default function LandingPage({
         );
       }
     }
-  }, [view, verificationSent]);
+  }, [view, verificationSent, showAuthModal]);
 
   // ---------- Auth handlers ----------
   const handleLogin = async (e: React.FormEvent) => {
@@ -557,7 +557,7 @@ export default function LandingPage({
   const renderAuthCard = () => (
     <>
       {/* Tabs: Login left, Sign Up right */}
-      <div className="flex mb-5 border-b border-gray-200">
+      <div className="flex mb-4 border-b border-gray-200">
         <button
           onClick={() => {
             setSignUpError(null);
@@ -565,7 +565,7 @@ export default function LandingPage({
             setLoginUnverifiedEmail(null);
             setView(AuthView.Login);
           }}
-          className={`flex-1 py-3 text-center font-semibold ${
+          className={`flex-1 py-2.5 text-center font-semibold text-sm ${
             view === AuthView.Login
               ? "border-b-4 border-blue-900 text-blue-900"
               : "text-gray-500 hover:text-gray-700"
@@ -582,7 +582,7 @@ export default function LandingPage({
             setLoginUnverifiedEmail(null);
             setView(AuthView.SignUp);
           }}
-          className={`flex-1 py-3 text-center font-semibold ${
+          className={`flex-1 py-2.5 text-center font-semibold text-sm ${
             view === AuthView.SignUp
               ? "border-b-4 border-blue-900 text-blue-900"
               : "text-gray-500 hover:text-gray-700"
@@ -590,7 +590,7 @@ export default function LandingPage({
           type="button"
           aria-current={view === AuthView.SignUp}
         >
-          Sign Up
+          Sign Up Free
         </button>
       </div>
 
@@ -645,7 +645,19 @@ export default function LandingPage({
             </div>
           ) : (
             <>
-              <form onSubmit={handleSignUp} className="space-y-3">
+              <div className="mb-3">
+                <div data-google-signup className="flex justify-center"></div>
+              </div>
+
+              <div className="relative my-3 flex items-center">
+                <div className="flex-grow border-t border-gray-200" />
+                <span className="mx-2.5 text-[11px] uppercase tracking-wider text-gray-400">
+                  or with email
+                </span>
+                <div className="flex-grow border-t border-gray-200" />
+              </div>
+
+              <form onSubmit={handleSignUp} className="space-y-2.5">
                 <input
                   type="text"
                   name="name"
@@ -653,7 +665,7 @@ export default function LandingPage({
                   value={signUpData.name}
                   onChange={handleChange}
                   required
-                  className="w-full p-3 border border-gray-300 rounded"
+                  className="w-full px-3 py-2.5 text-sm border border-gray-300 rounded-lg"
                 />
                 <input
                   type="email"
@@ -662,38 +674,36 @@ export default function LandingPage({
                   value={signUpData.email}
                   onChange={handleChange}
                   required
-                  className="w-full p-3 border border-gray-300 rounded"
+                  className="w-full px-3 py-2.5 text-sm border border-gray-300 rounded-lg"
                 />
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <input
-                    type="password"
-                    name="password"
-                    placeholder="Password (min 7 characters)"
-                    value={signUpData.password}
-                    onChange={handleChange}
-                    minLength={7}
-                    required
-                    className="w-full p-3 border border-gray-300 rounded"
-                  />
-                  <input
-                    type="password"
-                    name="confirmPassword"
-                    placeholder="Confirm password"
-                    value={signUpData.confirmPassword}
-                    onChange={handleChange}
-                    minLength={7}
-                    required
-                    className="w-full p-3 border border-gray-300 rounded"
-                  />
-                </div>
+                <input
+                  type="password"
+                  name="password"
+                  placeholder="Create password (7+ characters)"
+                  value={signUpData.password}
+                  onChange={handleChange}
+                  minLength={7}
+                  required
+                  className="w-full px-3 py-2.5 text-sm border border-gray-300 rounded-lg"
+                />
+                <input
+                  type="password"
+                  name="confirmPassword"
+                  placeholder="Confirm password"
+                  value={signUpData.confirmPassword}
+                  onChange={handleChange}
+                  minLength={7}
+                  required
+                  className="w-full px-3 py-2.5 text-sm border border-gray-300 rounded-lg"
+                />
                 <select
                   name="experienceLevel"
                   value={signUpData.experienceLevel}
                   onChange={handleChange}
                   required
-                  className="w-full p-3 border border-gray-300 rounded"
+                  className="w-full px-3 py-2.5 text-sm border border-gray-300 rounded-lg bg-white text-gray-700"
                 >
-                  <option value="">Select your level of experience</option>
+                  <option value="">Select your current stage</option>
                   {experienceLevels.map((level) => (
                     <option key={level} value={level}>
                       {level}
@@ -702,19 +712,16 @@ export default function LandingPage({
                 </select>
                 <button
                   type="submit"
-                  className="w-full bg-blue-900 hover:bg-blue-950 text-white py-3 rounded font-semibold"
+                  className="w-full bg-emerald-600 hover:bg-emerald-700 text-white py-2.5 rounded-lg font-semibold text-sm transition"
                 >
-                  Verify Email &amp; Continue
+                  Create Free Account →
                 </button>
               </form>
-              <div className="mt-4">
-                <div data-google-signup className="flex justify-center"></div>
-              </div>
-              <p className="mt-3 text-center text-xs text-gray-500">
-                Password must be at least 7 characters. By joining you agree to
-                our Terms &amp; Privacy.
+              <p className="mt-2.5 text-center text-[11px] text-gray-500">
+                Free forever for students &amp; early-career talent. By joining
+                you agree to our Terms &amp; Privacy.
               </p>
-              <div className="mt-3 pt-3 border-t border-gray-100 text-center">
+              <div className="mt-3 pt-2.5 border-t border-gray-100 text-center">
                 <a
                   href={employerHref}
                   className="text-xs font-semibold text-blue-900 hover:text-emerald-700 hover:underline"
@@ -755,7 +762,19 @@ export default function LandingPage({
             </div>
           )}
 
-          <form onSubmit={handleLogin} className="space-y-3">
+          <div className="mb-3">
+            <div data-google-signin className="flex justify-center"></div>
+          </div>
+
+          <div className="relative my-3 flex items-center">
+            <div className="flex-grow border-t border-gray-200" />
+            <span className="mx-2.5 text-[11px] uppercase tracking-wider text-gray-400">
+              or with email
+            </span>
+            <div className="flex-grow border-t border-gray-200" />
+          </div>
+
+          <form onSubmit={handleLogin} className="space-y-2.5">
             <input
               type="email"
               name="email"
@@ -763,7 +782,7 @@ export default function LandingPage({
               value={loginData.email}
               onChange={handleChange}
               required
-              className="w-full p-3 border border-gray-300 rounded"
+              className="w-full px-3 py-2.5 text-sm border border-gray-300 rounded-lg"
             />
             <input
               type="password"
@@ -772,23 +791,22 @@ export default function LandingPage({
               value={loginData.password}
               onChange={handleChange}
               required
-              className="w-full p-3 border border-gray-300 rounded"
+              className="w-full px-3 py-2.5 text-sm border border-gray-300 rounded-lg"
             />
             <button
               type="submit"
-              className="w-full bg-blue-900 hover:bg-blue-950 text-white py-3 rounded font-semibold"
+              className="w-full bg-blue-900 hover:bg-blue-950 text-white py-2.5 rounded-lg font-semibold text-sm transition"
             >
               Log In
             </button>
           </form>
           <div
-            className="mt-4 text-center text-sm text-blue-700 hover:underline cursor-pointer"
+            className="mt-3 text-center text-xs text-blue-700 hover:underline cursor-pointer"
             onClick={() => setView(AuthView.ForgotPassword)}
           >
             Forgot Password?
           </div>
-          <div data-google-signin className="mt-4 flex justify-center"></div>
-          <div className="mt-4 pt-3 border-t border-gray-100 text-center">
+          <div className="mt-3 pt-2.5 border-t border-gray-100 text-center">
             <a
               href={employerHref}
               className="text-xs font-semibold text-blue-900 hover:text-emerald-700 hover:underline"
@@ -807,15 +825,15 @@ export default function LandingPage({
             value={forgotEmail}
             onChange={handleChange}
             required
-            className="w-full p-3 border border-gray-300 rounded"
+            className="w-full px-3 py-2.5 text-sm border border-gray-300 rounded-lg"
           />
           <button
             type="submit"
-            className="w-full bg-blue-900 hover:bg-blue-950 text-white py-3 rounded font-semibold"
+            className="w-full bg-blue-900 hover:bg-blue-950 text-white py-2.5 rounded-lg font-semibold text-sm"
           >
             Send Reset Link
           </button>
-          <div className="text-center text-sm mt-2">
+          <div className="text-center text-xs mt-2">
             Remember your password?{" "}
             <button
               className="text-blue-700 hover:underline font-semibold"
@@ -837,28 +855,13 @@ export default function LandingPage({
         strategy="beforeInteractive"
       />
 
-      {/* Top Employer Bar */}
-      <div className="bg-blue-950 text-white border-b border-blue-900">
-        <div className="mx-auto max-w-6xl px-4 py-2 flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm">
-          <span className="text-blue-100">
-            Hiring students, interns, or early-career talent (0–5 yrs)?
-          </span>
-          <a
-            href={employerHref}
-            className="font-semibold text-emerald-300 hover:text-emerald-200 underline underline-offset-2"
-          >
-            For Employers: Go to Employer Page →
-          </a>
-        </div>
-      </div>
-
       {/* Hero – centered larger logo, raised section */}
       <section className="bg-gray-50">
-        <div className="mx-auto max-w-6xl px-4 pt-4 pb-8 md:pt-6 md:pb-10">
+        <div className="mx-auto max-w-6xl px-4 pt-6 pb-10 md:pt-8 md:pb-12">
           <div className="md:grid md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] md:gap-8 items-start">
             {/* LEFT SIDE – Title, Slogan, Pipeline Highlight & Centered Big Logo */}
             <div className="max-w-2xl text-center md:text-left">
-              <span className="inline-block rounded-full bg-blue-100 text-blue-900 text-xs font-semibold px-3 py-1 mb-2">
+              <span className="inline-block rounded-full bg-blue-100 text-blue-900 text-xs font-semibold px-3 py-1 mb-2.5">
                 Active Company Pipelines • Students &amp; Early-Career (0–5 Yrs)
               </span>
               <h1 className="text-3xl md:text-4xl font-extrabold tracking-tight text-blue-900">
@@ -884,11 +887,11 @@ export default function LandingPage({
                 internships and 0–5 year jobs added daily).
               </p>
 
-              <div className="mt-4 flex flex-wrap justify-center md:justify-start gap-3">
+              <div className="mt-5 flex flex-wrap justify-center md:justify-start gap-3">
                 <button
                   type="button"
                   onClick={() => openAuthModal("signup")}
-                  className="rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold px-5 py-2.5"
+                  className="rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold px-5 py-2.5 shadow-sm"
                 >
                   Join Active Pipelines Free →
                 </button>
@@ -897,12 +900,6 @@ export default function LandingPage({
                   className="rounded-lg border border-blue-900 text-blue-900 hover:bg-blue-50 text-sm font-semibold px-5 py-2.5"
                 >
                   See How Pipelines Work
-                </a>
-                <a
-                  href={employerHref}
-                  className="rounded-lg border border-emerald-600 text-emerald-700 hover:bg-emerald-50 text-sm font-semibold px-5 py-2.5"
-                >
-                  Employer Page →
                 </a>
               </div>
 
@@ -918,7 +915,7 @@ export default function LandingPage({
 
             {/* RIGHT SIDE – Auth Card */}
             <div className="mt-8 md:mt-0 md:flex md:justify-end">
-              <div className="bg-white rounded-xl shadow-lg p-5 w-full md:w-[340px]">
+              <div className="bg-white rounded-xl shadow-lg border border-gray-100 p-5 w-full md:w-[350px]">
                 {renderAuthCard()}
               </div>
             </div>
@@ -948,7 +945,7 @@ export default function LandingPage({
               onClick={() => openAuthModal("signup")}
               className="inline-flex items-center justify-center rounded-lg bg-blue-900 hover:bg-blue-950 text-white text-sm font-semibold px-5 py-2.5"
             >
-              Set your target roles → sign up
+              Set Your Target Roles →
             </button>
           </div>
 
@@ -982,7 +979,7 @@ export default function LandingPage({
                   onClick={handleLockedClick}
                   className="mt-4 inline-flex items-center rounded-full bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold px-3.5 py-1.5 self-start"
                 >
-                  Join pipeline → sign up
+                  Get Matched →
                 </button>
               </div>
             ))}
@@ -1014,7 +1011,7 @@ export default function LandingPage({
               onClick={() => openAuthModal("signup")}
               className="inline-flex items-center justify-center rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold px-5 py-2.5"
             >
-              Explore all jobs → sign up
+              Explore All Jobs Free →
             </button>
           </div>
 
@@ -1062,7 +1059,7 @@ export default function LandingPage({
                         onClick={handleLockedClick}
                         className="mt-3 inline-flex items-center rounded-full bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold px-3 py-1 self-start"
                       >
-                        Apply → sign up
+                        Apply Free →
                       </button>
                     </div>
                   );
@@ -1113,7 +1110,7 @@ export default function LandingPage({
                         onClick={handleLockedClick}
                         className="mt-3 inline-flex items-center rounded-full bg-blue-900 hover:bg-blue-950 text-white text-[11px] font-semibold px-3 py-1 self-start"
                       >
-                        Apply → sign up
+                        Apply Free →
                       </button>
                     </div>
                   );
@@ -1167,7 +1164,7 @@ export default function LandingPage({
                         onClick={handleLockedClick}
                         className="mt-3 inline-flex items-center rounded-full bg-amber-500 hover:bg-amber-600 text-white text-[11px] font-semibold px-3 py-1 self-start"
                       >
-                        Apply → sign up
+                        Apply Free →
                       </button>
                     </div>
                   );
@@ -1200,7 +1197,7 @@ export default function LandingPage({
               onClick={() => openAuthModal("signup")}
               className="inline-flex items-center justify-center rounded-lg bg-blue-900 hover:bg-blue-950 text-white text-sm font-semibold px-5 py-2.5"
             >
-              Read all → sign up
+              Unlock All Articles →
             </button>
           </div>
 
@@ -1234,7 +1231,7 @@ export default function LandingPage({
                     onClick={handleLockedClick}
                     className="mt-3 inline-flex items-center rounded-full bg-blue-900 hover:bg-blue-950 text-white text-[11px] font-semibold px-3 py-1 self-start"
                   >
-                    Read article → sign up
+                    Read Free →
                   </button>
                 </div>
               </div>
@@ -1265,7 +1262,7 @@ export default function LandingPage({
               onClick={() => openAuthModal("signup")}
               className="inline-flex items-center justify-center rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold px-5 py-2.5"
             >
-              View all events → sign up
+              View All Events Free →
             </button>
           </div>
 
@@ -1299,7 +1296,7 @@ export default function LandingPage({
                     onClick={handleLockedClick}
                     className="mt-3 inline-flex items-center rounded-full bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold px-3 py-1 self-start"
                   >
-                    Register → sign up
+                    Register Free →
                   </button>
                 </div>
               );
