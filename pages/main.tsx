@@ -150,6 +150,9 @@ export default function LandingPage({
   const [forgotEmail, setForgotEmail] = useState("");
   const router = useRouter();
 
+  // Employer portal link destination
+  const [employerHref, setEmployerHref] = useState("/EmployerSignup");
+
   // Member email verification state
   const [verificationSent, setVerificationSent] = useState(false);
   const [resendingVerification, setResendingVerification] = useState(false);
@@ -183,6 +186,19 @@ export default function LandingPage({
     } catch {}
     router.replace(target);
   };
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const token = localStorage.getItem("token");
+    const companyId = localStorage.getItem("companyId");
+    if (token && companyId) {
+      setEmployerHref(`/company/${companyId}`);
+    } else if (token) {
+      setEmployerHref("/CreateCompany");
+    } else {
+      setEmployerHref("/EmployerSignup");
+    }
+  }, []);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -305,6 +321,7 @@ export default function LandingPage({
       localStorage.setItem("userId", data.user.id.toString());
       localStorage.setItem("userName", data.user.name);
       localStorage.setItem("role", data.user.is_admin ? "admin" : "user");
+      localStorage.setItem("accountType", data.user.account_type || "member");
       if (data.isNewUser && mode === "signup")
         alert(`Welcome ${data.user.name}!`);
       window.dispatchEvent(new Event("login"));
@@ -373,6 +390,7 @@ export default function LandingPage({
       localStorage.setItem("userId", data.user.id.toString());
       localStorage.setItem("userName", data.user.name);
       localStorage.setItem("role", data.user.is_admin ? "admin" : "user");
+      localStorage.setItem("accountType", data.user.account_type || "member");
       window.dispatchEvent(new Event("login"));
       finishLogin();
     } catch (error) {
@@ -426,6 +444,7 @@ export default function LandingPage({
       localStorage.setItem("userId", data.user.id.toString());
       localStorage.setItem("userName", data.user.name);
       localStorage.setItem("role", data.user.is_admin ? "admin" : "user");
+      localStorage.setItem("accountType", data.user.account_type || "member");
       window.dispatchEvent(new Event("login"));
       finishLogin();
     } catch (error) {
@@ -695,6 +714,14 @@ export default function LandingPage({
                 Password must be at least 7 characters. By joining you agree to
                 our Terms &amp; Privacy.
               </p>
+              <div className="mt-3 pt-3 border-t border-gray-100 text-center">
+                <a
+                  href={employerHref}
+                  className="text-xs font-semibold text-blue-900 hover:text-emerald-700 hover:underline"
+                >
+                  Hiring talent? Go to the Employer Page →
+                </a>
+              </div>
             </>
           )}
         </>
@@ -761,6 +788,14 @@ export default function LandingPage({
             Forgot Password?
           </div>
           <div data-google-signin className="mt-4 flex justify-center"></div>
+          <div className="mt-4 pt-3 border-t border-gray-100 text-center">
+            <a
+              href={employerHref}
+              className="text-xs font-semibold text-blue-900 hover:text-emerald-700 hover:underline"
+            >
+              Hiring talent? Go to the Employer Page →
+            </a>
+          </div>
         </>
       )}
 
@@ -801,6 +836,21 @@ export default function LandingPage({
         src="https://accounts.google.com/gsi/client"
         strategy="beforeInteractive"
       />
+
+      {/* Top Employer Bar */}
+      <div className="bg-blue-950 text-white border-b border-blue-900">
+        <div className="mx-auto max-w-6xl px-4 py-2 flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm">
+          <span className="text-blue-100">
+            Hiring students, interns, or early-career talent (0–5 yrs)?
+          </span>
+          <a
+            href={employerHref}
+            className="font-semibold text-emerald-300 hover:text-emerald-200 underline underline-offset-2"
+          >
+            For Employers: Go to Employer Page →
+          </a>
+        </div>
+      </div>
 
       {/* Hero – centered larger logo, raised section */}
       <section className="bg-gray-50">
@@ -847,6 +897,12 @@ export default function LandingPage({
                   className="rounded-lg border border-blue-900 text-blue-900 hover:bg-blue-50 text-sm font-semibold px-5 py-2.5"
                 >
                   See How Pipelines Work
+                </a>
+                <a
+                  href={employerHref}
+                  className="rounded-lg border border-emerald-600 text-emerald-700 hover:bg-emerald-50 text-sm font-semibold px-5 py-2.5"
+                >
+                  Employer Page →
                 </a>
               </div>
 
@@ -1602,6 +1658,35 @@ export default function LandingPage({
                 <p className="mt-2 text-gray-700">{item.a}</p>
               </details>
             ))}
+          </div>
+        </div>
+      </section>
+
+      {/* For Employers Section */}
+      <section id="employers" className="bg-white border-t border-gray-100">
+        <div className="mx-auto max-w-6xl px-4 py-12">
+          <div className="rounded-2xl border border-blue-100 bg-gradient-to-r from-blue-50 to-emerald-50/60 p-6 md:p-10 flex flex-col md:flex-row md:items-center md:justify-between gap-6">
+            <div className="max-w-2xl">
+              <span className="inline-block rounded-full bg-blue-900 text-white text-xs font-semibold px-3 py-1">
+                For Employers &amp; Recruiting Teams
+              </span>
+              <h2 className="mt-3 text-2xl md:text-3xl font-bold text-blue-900">
+                Hire Motivated Students &amp; Early-Career Talent Faster
+              </h2>
+              <p className="mt-2 text-sm md:text-base text-gray-700">
+                Build your branded company profile, post internships and
+                entry-level roles, and connect directly with pre-aligned
+                candidates (0–5 years of experience).
+              </p>
+            </div>
+            <div className="flex flex-col sm:flex-row gap-3 shrink-0">
+              <a
+                href={employerHref}
+                className="inline-flex items-center justify-center rounded-lg bg-blue-900 hover:bg-blue-950 text-white text-sm font-semibold px-6 py-3"
+              >
+                Go to Employer Page →
+              </a>
+            </div>
           </div>
         </div>
       </section>
