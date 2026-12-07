@@ -4,13 +4,21 @@ import Link from "next/link";
 import { apiFetch } from "../apiClient";
 
 const MIN_PASSWORD_LENGTH = 7;
+const EMPLOYER_ONBOARDING_PATH = "/CreateCompany";
+
+const resolveSafeRedirect = (value: unknown, fallback: string) => {
+  if (typeof value !== "string") return fallback;
+  const trimmed = value.trim();
+  if (!trimmed.startsWith("/") || trimmed.startsWith("//")) return fallback;
+  return trimmed;
+};
 
 const EmployerSignup = () => {
   const router = useRouter();
-  const redirectPath =
-    typeof router.query.redirect === "string" && router.query.redirect.startsWith("/")
-      ? router.query.redirect
-      : "/CreateCompany";
+  const redirectPath = resolveSafeRedirect(
+    router.query.redirect,
+    EMPLOYER_ONBOARDING_PATH
+  );
 
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -47,6 +55,7 @@ const EmployerSignup = () => {
           email: email.trim(),
           password,
           accountType: "employer",
+          redirectTo: redirectPath,
         }),
       });
 
@@ -58,11 +67,15 @@ const EmployerSignup = () => {
       }
 
       if (data.requiresEmailVerification || !data.token) {
+        try {
+          sessionStorage.setItem("returnTo", redirectPath);
+        } catch {}
         setVerificationSent(true);
         return;
       }
 
       localStorage.setItem("token", data.token);
+      localStorage.setItem("accountType", "employer");
       if (data.user) {
         localStorage.setItem("user", JSON.stringify(data.user));
         localStorage.setItem("userId", String(data.user.id));
@@ -93,7 +106,10 @@ const EmployerSignup = () => {
       const response = await apiFetch("/auth/resend-verification", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: trimmedEmail }),
+        body: JSON.stringify({
+          email: trimmedEmail,
+          redirectTo: redirectPath,
+        }),
       });
 
       const data = await response.json().catch(() => ({}));
