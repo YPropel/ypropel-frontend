@@ -19,6 +19,8 @@ interface PipelineMember {
   title?: string;
   headline?: string;
   role?: string;
+  major?: string;
+  major_other?: string;
   target_roles?: string[] | string;
   targetRoles?: string[] | string;
   target_role_other?: string;
@@ -177,15 +179,13 @@ function getTargetRolesList(member: PipelineMember): string[] {
 }
 
 function isOptedInToPipeline(member: PipelineMember): boolean {
-  const optedIn = Boolean(
+  return Boolean(
     member.pipeline_opt_in ??
       member.pipelineOptIn ??
       member.include_in_pipelines ??
       member.includeInPipelines ??
       false
   );
-  const hasResume = getResumeUrl(member).length > 0;
-  return optedIn && hasResume;
 }
 
 function matchesPool(member: PipelineMember, pool: PipelineKey): boolean {
@@ -196,8 +196,11 @@ function matchesPool(member: PipelineMember, pool: PipelineKey): boolean {
   const targetRoles = getTargetRolesList(member).map((r) => r.toLowerCase());
   const skills = normalizeList(member.skills ?? "").map((s) => s.toLowerCase());
   const headline = String(member.title || member.headline || "").toLowerCase();
+  const majorText = [member.major, member.major_other]
+    .map((m) => String(m || "").toLowerCase())
+    .filter(Boolean);
 
-  const haystack = [...targetRoles, ...skills, headline].join(" ");
+  const haystack = [...targetRoles, ...skills, headline, ...majorText].join(" ");
   return config.keywords.some((kw) => haystack.includes(kw));
 }
 
