@@ -103,6 +103,28 @@ const CreateCompany = () => {
         const companyData = await response.json();
         const companyId = companyData.id;
         localStorage.setItem("companyId", companyId.toString());
+
+        const nextAccountType = companyData.account_type || "employer";
+        localStorage.setItem("accountType", nextAccountType);
+
+        if (companyData.token) {
+          localStorage.setItem("token", companyData.token);
+        }
+
+        const rawUser = localStorage.getItem("user");
+        if (rawUser) {
+          try {
+            const parsedUser = JSON.parse(rawUser);
+            localStorage.setItem(
+              "user",
+              JSON.stringify({ ...parsedUser, account_type: nextAccountType })
+            );
+          } catch {
+            // Ignore malformed localStorage user entry
+          }
+        }
+
+        window.dispatchEvent(new Event("login"));
         router.push(`/company/${companyId}`);
         return;
       }
