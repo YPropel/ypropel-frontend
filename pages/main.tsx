@@ -16,6 +16,10 @@ enum AuthView {
   ForgotPassword = "forgotPassword",
 }
 
+interface LandingPageProps {
+  defaultAuthMode?: "login" | "signup";
+}
+
 const GOOGLE_CLIENT_ID =
   "914673158285-2kvn5lcd073aflv4smut843b1jh74k6t.apps.googleusercontent.com";
 
@@ -125,9 +129,13 @@ interface JobFair {
   [key: string]: any;
 }
 
-export default function LandingPage() {
-  // Default to LOGIN tab
-  const [view, setView] = useState<AuthView>(AuthView.Login);
+export default function LandingPage({
+  defaultAuthMode = "login",
+}: LandingPageProps) {
+  const initialView =
+    defaultAuthMode === "signup" ? AuthView.SignUp : AuthView.Login;
+
+  const [view, setView] = useState<AuthView>(initialView);
   const [loginData, setLoginData] = useState({ email: "", password: "" });
   const [signUpData, setSignUpData] = useState({
     name: "",
@@ -171,9 +179,14 @@ export default function LandingPage() {
     if (typeof window === "undefined") return;
     const qs = new URLSearchParams(window.location.search);
     const v = qs.get("view");
-    if (v === "signup") setView(AuthView.SignUp);
-    if (v === "login") setView(AuthView.Login);
-  }, []);
+    if (v === "signup") {
+      setView(AuthView.SignUp);
+    } else if (v === "login") {
+      setView(AuthView.Login);
+    } else {
+      setView(initialView);
+    }
+  }, [initialView]);
 
   // ----------- Experience levels -----------
   const experienceLevels = [
@@ -407,13 +420,17 @@ export default function LandingPage() {
   };
 
   // ---------- Helpers ----------
-  const scrollToForm = () => {
-    setView(AuthView.SignUp);
+  const openAuthModal = (mode: "login" | "signup" = defaultAuthMode) => {
+    setView(mode === "signup" ? AuthView.SignUp : AuthView.Login);
     setShowAuthModal(true);
   };
 
+  const scrollToForm = () => {
+    openAuthModal(defaultAuthMode);
+  };
+
   const handleLockedClick = () => {
-    scrollToForm();
+    openAuthModal("signup");
   };
 
   const formatDate = (value?: string) => {
@@ -666,7 +683,7 @@ export default function LandingPage() {
               <div className="mt-4 flex flex-wrap justify-center md:justify-start gap-3">
                 <button
                   type="button"
-                  onClick={scrollToForm}
+                  onClick={() => openAuthModal("signup")}
                   className="rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold px-5 py-2.5"
                 >
                   Join Active Pipelines Free →
@@ -714,7 +731,7 @@ export default function LandingPage() {
             </div>
             <button
               type="button"
-              onClick={scrollToForm}
+              onClick={() => openAuthModal("signup")}
               className="inline-flex items-center justify-center rounded-lg bg-blue-900 hover:bg-blue-950 text-white text-sm font-semibold px-5 py-2.5"
             >
               Set your target roles → sign up
@@ -778,7 +795,7 @@ export default function LandingPage() {
               </p>
             </div>
             <button
-              onClick={scrollToForm}
+              onClick={() => openAuthModal("signup")}
               className="inline-flex items-center justify-center rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold px-5 py-2.5"
             >
               Explore all jobs → sign up
@@ -964,7 +981,7 @@ export default function LandingPage() {
               </p>
             </div>
             <button
-              onClick={scrollToForm}
+              onClick={() => openAuthModal("signup")}
               className="inline-flex items-center justify-center rounded-lg bg-blue-900 hover:bg-blue-950 text-white text-sm font-semibold px-5 py-2.5"
             >
               Read all → sign up
@@ -1029,7 +1046,7 @@ export default function LandingPage() {
               </p>
             </div>
             <button
-              onClick={scrollToForm}
+              onClick={() => openAuthModal("signup")}
               className="inline-flex items-center justify-center rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold px-5 py-2.5"
             >
               View all events → sign up
@@ -1157,7 +1174,7 @@ export default function LandingPage() {
               <li>Moderated, supportive spaces — no noise, no spam</li>
             </ul>
             <button
-              onClick={scrollToForm}
+              onClick={() => openAuthModal("signup")}
               className="mt-6 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold px-6 py-3"
             >
               Join a Study Circle
@@ -1197,7 +1214,7 @@ export default function LandingPage() {
                 <h3 className="mt-3 font-semibold text-blue-900">{n.title}</h3>
                 <p className="mt-2 text-xs text-gray-500">{n.time}</p>
                 <button
-                  onClick={scrollToForm}
+                  onClick={() => openAuthModal("signup")}
                   className="mt-4 text-sm font-semibold text-emerald-700 hover:text-emerald-800"
                 >
                   Get full access →
@@ -1225,7 +1242,7 @@ export default function LandingPage() {
               <li>Simple applications + resume tips included</li>
             </ul>
             <button
-              onClick={scrollToForm}
+              onClick={() => openAuthModal("signup")}
               className="mt-6 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold px-6 py-3"
             >
               Browse Jobs &amp; Internships
@@ -1262,7 +1279,7 @@ export default function LandingPage() {
               <li>Tips &amp; examples to nail your pitch</li>
             </ul>
             <button
-              onClick={scrollToForm}
+              onClick={() => openAuthModal("signup")}
               className="mt-6 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold px-6 py-3"
             >
               Create My Pitch
@@ -1297,7 +1314,7 @@ export default function LandingPage() {
               <li>Save to your queue; discuss in Study Circles</li>
             </ul>
             <button
-              onClick={scrollToForm}
+              onClick={() => openAuthModal("signup")}
               className="mt-6 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold px-6 py-3"
             >
               Start Learning
@@ -1433,7 +1450,7 @@ export default function LandingPage() {
             Create your free profile and get matched for student &amp; early-career opportunities (0–5 years).
           </p>
           <button
-            onClick={scrollToForm}
+            onClick={() => openAuthModal("signup")}
             className="mt-6 inline-flex items-center justify-center rounded-lg bg-emerald-600 hover:bg-emerald-700 px-6 py-3 font-semibold"
           >
             Join YPropel Free
@@ -1454,7 +1471,7 @@ export default function LandingPage() {
               ×
             </button>
             <h2 className="mb-3 text-lg font-semibold text-blue-900 text-center">
-              Create a free YPropel account
+              Log in or create a YPropel account
             </h2>
             {renderAuthCard()}
           </div>
