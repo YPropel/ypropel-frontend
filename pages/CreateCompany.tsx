@@ -1,6 +1,7 @@
 /* eslint-disable @next/next/no-img-element */
 import React, { useEffect, useState } from "react";
 import { useRouter } from "next/router";
+import Link from "next/link";
 import { apiFetch } from "../apiClient";
 
 const CreateCompany = () => {
@@ -16,21 +17,87 @@ const CreateCompany = () => {
   const [banner, setBanner] = useState<File | null>(null);
   const [bannerUrl, setBannerUrl] = useState("");
 
+  const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [checkingAuth, setCheckingAuth] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [companyExists, setCompanyExists] = useState(false);
 
+  // Quick inline employer sign-in / sign-up state when not yet logged in
+  const [authMode, setAuthMode] = useState<"signup" | "login">("signup");
+  const [authName, setAuthName] = useState("");
+  const [authEmail, setAuthEmail] = useState("");
+  const [authPassword, setAuthPassword] = useState("");
+  const [authLoading, setAuthLoading] = useState(false);
+  const [authError, setAuthError] = useState<string | null>(null);
+
   const router = useRouter();
 
   useEffect(() => {
+    if (typeof window === "undefined") return;
     const token = localStorage.getItem("token");
-    if (!token) {
-      router.replace(`/?view=login&redirect=${encodeURIComponent("/CreateCompany")}`);
-      return;
-    }
+    setIsAuthenticated(Boolean(token));
     setCheckingAuth(false);
-  }, [router]);
+  }, []);
+
+  const handleEmployerAuth = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAuthError(null);
+    setAuthLoading(true);
+
+    try {
+      const endpoint = authMode === "signup" ? "/auth/signup" : "/auth/signin";
+      const payload =
+        authMode === "signup"
+          ? {
+              name: authName.trim(),
+              email: authEmail.trim(),
+              password: authPassword,
+              accountType: "employer",
+            }
+          : {
+              email: authEmail.trim(),
+              password: authPassword,
+            };
+
+      const res = await apiFetch(endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setAuthError(data.error || "Authentication failed. Please try again.");
+        return;
+      }
+
+      if (data.requiresEmailVerification && !data.token) {
+        setAuthError(
+          "Check your email to verify your employer account, then log in here to finish creating your company profile."
+        );
+        return;
+      }
+
+      if (data.token) {
+        localStorage.setItem("token", data.token);
+      }
+      if (data.user?.id) {
+        localStorage.setItem("userId", data.user.id.toString());
+        localStorage.setItem("userName", data.user.name || authName.trim());
+        localStorage.setItem("role", data.user.is_admin ? "admin" : "user");
+        localStorage.setItem("accountType", data.user.account_type || "employer");
+        localStorage.setItem("user", JSON.stringify(data.user));
+      }
+
+      window.dispatchEvent(new Event("login"));
+      setIsAuthenticated(true);
+    } catch (err) {
+      setAuthError((err as Error).message || "Authentication error.");
+    } finally {
+      setAuthLoading(false);
+    }
+  };
 
   const handleLogoChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0] || null;
@@ -69,7 +136,8 @@ const CreateCompany = () => {
 
     const token = localStorage.getItem("token");
     if (!token) {
-      router.push(`/?view=login&redirect=${encodeURIComponent("/CreateCompany")}`);
+      setIsAuthenticated(false);
+      setError("Please create or sign in to an employer account below to save your profile.");
       return;
     }
 
@@ -168,10 +236,19 @@ const CreateCompany = () => {
   return (
     <div className="min-h-screen bg-gray-50 px-4 py-10">
       <div className="mx-auto max-w-3xl">
+        <div className="mb-4 flex items-center justify-between text-sm">
+          <Link href="/employers" className="text-blue-900 hover:underline font-medium">
+            ← Back to For Employers
+          </Link>
+          <Link href="/" className="text-gray-500 hover:text-gray-800">
+            YPropel Home
+          </Link>
+        </div>
+
         <div className="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm">
           <div className="bg-gradient-to-r from-blue-900 to-blue-600 px-6 py-8 text-white sm:px-10">
             <span className="text-xs font-semibold uppercase tracking-wider text-emerald-200">
-              Branded Company Profile
+              Employer Portal • Branded Company Profile
             </span>
             <h1 className="mt-1 text-3xl font-bold">Create Your Company Profile</h1>
             <p className="mt-2 text-blue-100">
@@ -181,6 +258,100 @@ const CreateCompany = () => {
           </div>
 
           <div className="p-6 sm:p-10">
+            {!isAuthenticated && (
+              <div className="mb-8 rounded-xl border border-blue-200 bg-blue-50/70 p-5">
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+                  <div>
+                    <h2 className="text-base font-bold text-blue-900">
+                      {authMode === "signup"
+                        ? "Step 1: Create Your Employer Account"
+                        : "Step 1: Sign In to Your Employer Account"}
+                    </h2>
+                    <p className="text-xs text-gray-700 mt-0.5">
+                      Fill out your company details below anytime, and create or sign in to your
+                      employer account to publish.
+                    </p>
+                  </div>
+                  <div className="flex gap-2 text-xs font-semibold">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAuthError(null);
+                        setAuthMode("signup");
+                      }}
+                      className={`px-3 py-1 rounded-full ${
+                        authMode === "signup"
+                          ? "bg-blue-900 text-white"
+                          : "bg-white text-blue-900 border border-blue-200"
+                      }`}
+                    >
+                      New Employer
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAuthError(null);
+                        setAuthMode("login");
+                      }}
+                      className={`px-3 py-1 rounded-full ${
+                        authMode === "login"
+                          ? "bg-blue-900 text-white"
+                          : "bg-white text-blue-900 border border-blue-200"
+                      }`}
+                    >
+                      Existing Account
+                    </button>
+                  </div>
+                </div>
+
+                {authError && (
+                  <div className="mb-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
+                    {authError}
+                  </div>
+                )}
+
+                <form onSubmit={handleEmployerAuth} className="grid gap-3 sm:grid-cols-2">
+                  {authMode === "signup" && (
+                    <input
+                      type="text"
+                      placeholder="Your full name"
+                      value={authName}
+                      onChange={(e) => setAuthName(e.target.value)}
+                      required
+                      className="rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm sm:col-span-2"
+                    />
+                  )}
+                  <input
+                    type="email"
+                    placeholder="Work email address"
+                    value={authEmail}
+                    onChange={(e) => setAuthEmail(e.target.value)}
+                    required
+                    className="rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm"
+                  />
+                  <input
+                    type="password"
+                    placeholder="Password (min 7 characters)"
+                    value={authPassword}
+                    onChange={(e) => setAuthPassword(e.target.value)}
+                    required
+                    className="rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm"
+                  />
+                  <button
+                    type="submit"
+                    disabled={authLoading}
+                    className="sm:col-span-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
+                  >
+                    {authLoading
+                      ? "Please wait..."
+                      : authMode === "signup"
+                      ? "Continue as Employer"
+                      : "Sign In to Continue"}
+                  </button>
+                </form>
+              </div>
+            )}
+
             {error && (
               <div className="mb-6 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-red-700">
                 {error}

@@ -95,6 +95,18 @@ export default function EmployersLandingPage() {
   const scrollTo = (el: HTMLElement | null) =>
     el?.scrollIntoView({ behavior: "smooth", block: "start" });
 
+  const handleGoToCreateCompany = () => {
+    if (typeof window !== "undefined") {
+      const token = localStorage.getItem("token");
+      const companyId = localStorage.getItem("companyId");
+      if (token && companyId) {
+        router.push(`/company/${companyId}`);
+        return;
+      }
+    }
+    router.push("/CreateCompany?role=employer");
+  };
+
   return (
     <>
       <Head>
@@ -160,7 +172,7 @@ export default function EmployersLandingPage() {
           </nav>
           <button
             type="button"
-            onClick={() => router.push("/CreateCompany")}
+            onClick={handleGoToCreateCompany}
             className="hidden sm:inline-flex items-center justify-center rounded-lg px-4 py-2 text-white font-semibold bg-emerald-600 hover:bg-emerald-700 transition text-sm"
           >
             Create Free Company Profile
@@ -204,7 +216,7 @@ export default function EmployersLandingPage() {
             <div className="mt-6 flex flex-col sm:flex-row gap-3">
               <button
                 type="button"
-                onClick={() => router.push("/CreateCompany")}
+                onClick={handleGoToCreateCompany}
                 className="w-full sm:w-auto rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold px-6 py-3"
               >
                 Create Free Company Profile
@@ -280,7 +292,7 @@ export default function EmployersLandingPage() {
                   </div>
                   <button
                     type="button"
-                    onClick={() => router.push("/CreateCompany")}
+                    onClick={handleGoToCreateCompany}
                     className="shrink-0 self-start sm:self-center px-3 py-1.5 rounded-full bg-blue-900 hover:bg-blue-950 text-white text-xs font-semibold"
                   >
                     Tap Pool →
@@ -422,7 +434,7 @@ export default function EmployersLandingPage() {
               <div className="mt-6">
                 <button
                   type="button"
-                  onClick={() => router.push("/CreateCompany")}
+                  onClick={handleGoToCreateCompany}
                   className="w-full rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold py-2.5 text-sm"
                 >
                   Start Free Trial
@@ -508,7 +520,7 @@ export default function EmployersLandingPage() {
             <div className="flex flex-col sm:flex-row gap-3 md:justify-end">
               <button
                 type="button"
-                onClick={() => router.push("/CreateCompany")}
+                onClick={handleGoToCreateCompany}
                 className="inline-flex items-center justify-center rounded-lg bg-white text-emerald-700 font-semibold px-6 py-3 hover:bg-emerald-50"
               >
                 Create Free Company Profile
@@ -573,7 +585,7 @@ export default function EmployersLandingPage() {
           <div className="mt-6 flex items-center justify-center gap-3">
             <button
               type="button"
-              onClick={() => router.push("/CreateCompany")}
+              onClick={handleGoToCreateCompany}
               className="inline-flex items-center justify-center rounded-lg bg-emerald-600 hover:bg-emerald-700 px-6 py-3 font-semibold"
             >
               Create Free Company Profile
