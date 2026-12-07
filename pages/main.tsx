@@ -137,6 +137,9 @@ export default function LandingPage({
 
   const [view, setView] = useState<AuthView>(initialView);
   const [loginData, setLoginData] = useState({ email: "", password: "" });
+  const [loginUnverifiedEmail, setLoginUnverifiedEmail] = useState<string | null>(
+    null
+  );
   const [signUpData, setSignUpData] = useState({
     name: "",
     email: "",
@@ -146,6 +149,12 @@ export default function LandingPage({
   });
   const [forgotEmail, setForgotEmail] = useState("");
   const router = useRouter();
+
+  // Member email verification state
+  const [verificationSent, setVerificationSent] = useState(false);
+  const [resendingVerification, setResendingVerification] = useState(false);
+  const [resendMessage, setResendMessage] = useState<string | null>(null);
+  const [signUpError, setSignUpError] = useState<string | null>(null);
 
   // Content state
   const [jobs, setJobs] = useState<Job[]>([]);
@@ -249,10 +258,13 @@ export default function LandingPage({
     e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>
   ) => {
     const { name, value } = e.target;
-    if (view === AuthView.Login) setLoginData((p) => ({ ...p, [name]: value }));
-    else if (view === AuthView.SignUp)
+    if (view === AuthView.Login) {
+      setLoginUnverifiedEmail(null);
+      setLoginData((p) => ({ ...p, [name]: value }));
+    } else if (view === AuthView.SignUp) {
+      setSignUpError(null);
       setSignUpData((p) => ({ ...p, [name]: value }));
-    else setForgotEmail(value);
+    } else setForgotEmail(value);
   };
 
   // ---------- Google callbacks ----------
@@ -330,29 +342,33 @@ export default function LandingPage({
         loginDivs.forEach((div) =>
           window.google.accounts.id.renderButton(div, opts)
         );
-      } else if (view === AuthView.SignUp) {
+      } else if (view === AuthView.SignUp && !verificationSent) {
         signUpDivs.forEach((div) =>
           window.google.accounts.id.renderButton(div, opts)
         );
       }
     }
-  }, [view]);
+  }, [view, verificationSent]);
 
   // ---------- Auth handlers ----------
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
+    setLoginUnverifiedEmail(null);
     try {
       const res = await apiFetch("/auth/signin", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(loginData),
       });
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        const err = await res.json();
-        alert(`Login failed: ${err.error || "Unknown error"}`);
+        if (res.status === 403 && data.requiresEmailVerification) {
+          setLoginUnverifiedEmail(loginData.email.trim());
+          return;
+        }
+        alert(`Login failed: ${data.error || "Unknown error"}`);
         return;
       }
-      const data = await res.json();
       localStorage.setItem("token", data.token);
       localStorage.setItem("userId", data.user.id.toString());
       localStorage.setItem("userName", data.user.name);
@@ -366,31 +382,45 @@ export default function LandingPage({
 
   const handleSignUp = async (e: React.FormEvent) => {
     e.preventDefault();
+    setSignUpError(null);
+    setResendMessage(null);
+
+    if (signUpData.password.length < 7) {
+      setSignUpError("Password must be at least 7 characters.");
+      return;
+    }
     if (signUpData.password !== signUpData.confirmPassword) {
-      alert("Passwords do not match!");
+      setSignUpError("Passwords do not match!");
       return;
     }
     if (!signUpData.experienceLevel) {
-      alert("Please select your level of experience!");
+      setSignUpError("Please select your level of experience!");
       return;
     }
+
     try {
       const res = await apiFetch("/auth/signup", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          name: signUpData.name,
-          email: signUpData.email,
+          name: signUpData.name.trim(),
+          email: signUpData.email.trim(),
           password: signUpData.password,
           experience_level: signUpData.experienceLevel,
+          accountType: "member",
         }),
       });
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        const err = await res.json();
-        alert(`Sign-up failed: ${err.error || "Unknown error"}`);
+        setSignUpError(data.error || "Sign-up failed. Please try again.");
         return;
       }
-      const data = await res.json();
+
+      if (data.requiresEmailVerification || !data.token) {
+        setVerificationSent(true);
+        return;
+      }
+
       alert(`Account created! Welcome ${data.user.name}`);
       localStorage.setItem("token", data.token);
       localStorage.setItem("userId", data.user.id.toString());
@@ -399,7 +429,37 @@ export default function LandingPage({
       window.dispatchEvent(new Event("login"));
       finishLogin();
     } catch (error) {
-      alert(`Sign-up error: ${(error as Error).message}`);
+      setSignUpError(`Sign-up error: ${(error as Error).message}`);
+    }
+  };
+
+  const handleResendVerification = async (targetEmail?: string) => {
+    const emailToSend = (targetEmail || signUpData.email).trim();
+    if (!emailToSend) return;
+
+    setResendingVerification(true);
+    setResendMessage(null);
+    setSignUpError(null);
+
+    try {
+      const res = await apiFetch("/auth/resend-verification", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: emailToSend }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setSignUpError(data.error || "Could not resend confirmation email.");
+        return;
+      }
+      setResendMessage(
+        data.message ||
+          "Confirmation email resent. Please check your inbox and spam/junk folder."
+      );
+    } catch (error) {
+      setSignUpError(`Failed to resend email: ${(error as Error).message}`);
+    } finally {
+      setResendingVerification(false);
     }
   };
 
@@ -413,7 +473,9 @@ export default function LandingPage({
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Failed to send reset link");
-      alert(`Password reset link sent to ${forgotEmail}`);
+      alert(
+        `Password reset link sent to ${forgotEmail}. Please check your inbox and spam/junk folder.`
+      );
     } catch (err: any) {
       alert(`Error: ${err.message}`);
     }
@@ -421,12 +483,12 @@ export default function LandingPage({
 
   // ---------- Helpers ----------
   const openAuthModal = (mode: "login" | "signup" = defaultAuthMode) => {
+    setSignUpError(null);
+    setResendMessage(null);
+    setLoginUnverifiedEmail(null);
+    setVerificationSent(false);
     setView(mode === "signup" ? AuthView.SignUp : AuthView.Login);
     setShowAuthModal(true);
-  };
-
-  const scrollToForm = () => {
-    openAuthModal(defaultAuthMode);
   };
 
   const handleLockedClick = () => {
@@ -478,7 +540,12 @@ export default function LandingPage({
       {/* Tabs: Login left, Sign Up right */}
       <div className="flex mb-5 border-b border-gray-200">
         <button
-          onClick={() => setView(AuthView.Login)}
+          onClick={() => {
+            setSignUpError(null);
+            setResendMessage(null);
+            setLoginUnverifiedEmail(null);
+            setView(AuthView.Login);
+          }}
           className={`flex-1 py-3 text-center font-semibold ${
             view === AuthView.Login
               ? "border-b-4 border-blue-900 text-blue-900"
@@ -490,7 +557,12 @@ export default function LandingPage({
           Log In
         </button>
         <button
-          onClick={() => setView(AuthView.SignUp)}
+          onClick={() => {
+            setSignUpError(null);
+            setResendMessage(null);
+            setLoginUnverifiedEmail(null);
+            setView(AuthView.SignUp);
+          }}
           className={`flex-1 py-3 text-center font-semibold ${
             view === AuthView.SignUp
               ? "border-b-4 border-blue-900 text-blue-900"
@@ -505,77 +577,157 @@ export default function LandingPage({
 
       {view === AuthView.SignUp && (
         <>
-          <form onSubmit={handleSignUp} className="space-y-3">
-            <input
-              type="text"
-              name="name"
-              placeholder="Full name"
-              value={signUpData.name}
-              onChange={handleChange}
-              required
-              className="w-full p-3 border border-gray-300 rounded"
-            />
-            <input
-              type="email"
-              name="email"
-              placeholder="Email address"
-              value={signUpData.email}
-              onChange={handleChange}
-              required
-              className="w-full p-3 border border-gray-300 rounded"
-            />
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <input
-                type="password"
-                name="password"
-                placeholder="Create a password"
-                value={signUpData.password}
-                onChange={handleChange}
-                required
-                className="w-full p-3 border border-gray-300 rounded"
-              />
-              <input
-                type="password"
-                name="confirmPassword"
-                placeholder="Confirm password"
-                value={signUpData.confirmPassword}
-                onChange={handleChange}
-                required
-                className="w-full p-3 border border-gray-300 rounded"
-              />
+          {signUpError && (
+            <div className="mb-3 rounded border border-red-200 bg-red-50 p-2.5 text-xs text-red-700">
+              {signUpError}
             </div>
-            <select
-              name="experienceLevel"
-              value={signUpData.experienceLevel}
-              onChange={handleChange}
-              required
-              className="w-full p-3 border border-gray-300 rounded"
-            >
-              <option value="">Select your level of experience</option>
-              {experienceLevels.map((level) => (
-                <option key={level} value={level}>
-                  {level}
-                </option>
-              ))}
-            </select>
-            <button
-              type="submit"
-              className="w-full bg-blue-900 hover:bg-blue-950 text-white py-3 rounded font-semibold"
-            >
-              Create my account
-            </button>
-          </form>
-          <div className="mt-4">
-            <div data-google-signup className="flex justify-center"></div>
-          </div>
-          <p className="mt-3 text-center text-xs text-gray-500">
-            By joining you agree to our Terms &amp; Privacy.
-          </p>
+          )}
+
+          {verificationSent ? (
+            <div className="space-y-3 rounded-lg border border-emerald-200 bg-emerald-50 p-4 text-sm">
+              <h3 className="font-bold text-emerald-900">Check your inbox</h3>
+              <p className="text-xs text-emerald-800">
+                We sent a verification link to{" "}
+                <span className="font-semibold">{signUpData.email}</span>.
+                Please verify your email first before completing your member
+                registration.
+              </p>
+              <p className="rounded bg-amber-50 border border-amber-200 px-2.5 py-1.5 text-xs text-amber-900">
+                Don&apos;t see it in your inbox? Be sure to check your{" "}
+                <span className="font-semibold">spam or junk folder</span>.
+              </p>
+              {resendMessage && (
+                <p className="rounded bg-white px-2.5 py-1.5 text-xs font-medium text-emerald-700">
+                  {resendMessage}
+                </p>
+              )}
+              <div className="flex flex-wrap gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => handleResendVerification(signUpData.email)}
+                  disabled={resendingVerification}
+                  className="rounded bg-emerald-600 hover:bg-emerald-700 px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50"
+                >
+                  {resendingVerification
+                    ? "Resending..."
+                    : "Resend Confirmation Email"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setVerificationSent(false);
+                    setResendMessage(null);
+                  }}
+                  className="rounded border border-gray-300 bg-white px-3 py-1.5 text-xs font-semibold text-gray-700 hover:bg-gray-50"
+                >
+                  Edit details
+                </button>
+              </div>
+            </div>
+          ) : (
+            <>
+              <form onSubmit={handleSignUp} className="space-y-3">
+                <input
+                  type="text"
+                  name="name"
+                  placeholder="Full name"
+                  value={signUpData.name}
+                  onChange={handleChange}
+                  required
+                  className="w-full p-3 border border-gray-300 rounded"
+                />
+                <input
+                  type="email"
+                  name="email"
+                  placeholder="Email address"
+                  value={signUpData.email}
+                  onChange={handleChange}
+                  required
+                  className="w-full p-3 border border-gray-300 rounded"
+                />
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <input
+                    type="password"
+                    name="password"
+                    placeholder="Password (min 7 characters)"
+                    value={signUpData.password}
+                    onChange={handleChange}
+                    minLength={7}
+                    required
+                    className="w-full p-3 border border-gray-300 rounded"
+                  />
+                  <input
+                    type="password"
+                    name="confirmPassword"
+                    placeholder="Confirm password"
+                    value={signUpData.confirmPassword}
+                    onChange={handleChange}
+                    minLength={7}
+                    required
+                    className="w-full p-3 border border-gray-300 rounded"
+                  />
+                </div>
+                <select
+                  name="experienceLevel"
+                  value={signUpData.experienceLevel}
+                  onChange={handleChange}
+                  required
+                  className="w-full p-3 border border-gray-300 rounded"
+                >
+                  <option value="">Select your level of experience</option>
+                  {experienceLevels.map((level) => (
+                    <option key={level} value={level}>
+                      {level}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="submit"
+                  className="w-full bg-blue-900 hover:bg-blue-950 text-white py-3 rounded font-semibold"
+                >
+                  Verify Email &amp; Continue
+                </button>
+              </form>
+              <div className="mt-4">
+                <div data-google-signup className="flex justify-center"></div>
+              </div>
+              <p className="mt-3 text-center text-xs text-gray-500">
+                Password must be at least 7 characters. By joining you agree to
+                our Terms &amp; Privacy.
+              </p>
+            </>
+          )}
         </>
       )}
 
       {view === AuthView.Login && (
         <>
+          {loginUnverifiedEmail && (
+            <div className="mb-3 rounded border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900 space-y-2">
+              <p>
+                Please verify{" "}
+                <span className="font-semibold">{loginUnverifiedEmail}</span>{" "}
+                before logging in. Check your inbox and{" "}
+                <span className="font-semibold">spam or junk folder</span>.
+              </p>
+              {resendMessage && (
+                <p className="rounded bg-white px-2.5 py-1.5 text-xs font-medium text-emerald-700">
+                  {resendMessage}
+                </p>
+              )}
+              <button
+                type="button"
+                onClick={() => handleResendVerification(loginUnverifiedEmail)}
+                disabled={resendingVerification}
+                className="rounded bg-amber-600 hover:bg-amber-700 px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50"
+              >
+                {resendingVerification
+                  ? "Resending..."
+                  : "Resend Verification Email"}
+              </button>
+            </div>
+          )}
+
           <form onSubmit={handleLogin} className="space-y-3">
             <input
               type="email"
@@ -661,23 +813,25 @@ export default function LandingPage({
               </span>
               <h1 className="text-3xl md:text-4xl font-extrabold tracking-tight text-blue-900">
                 Where Students &amp; Early-Career Talent{" "}
-                <span className="text-emerald-600">Enter Active Company Pipelines</span>
+                <span className="text-emerald-600">
+                  Enter Active Company Pipelines
+                </span>
               </h1>
 
               <p className="mt-3 text-gray-700 text-base md:text-lg">
-                Instead of waiting on one-off job boards alone, build your profile and pick
-                your target roles so YPropel and partner teams can match you directly into
-                active company pipelines for internships and early-career opportunities (0–5
-                years of experience)—and{" "}
+                Instead of waiting on one-off job boards alone, build your profile
+                and pick your target roles so YPropel and partner teams can match
+                you directly into active company pipelines for internships and
+                early-career opportunities (0–5 years of experience)—and{" "}
                 <span className="font-semibold text-blue-900">
                   we&apos;ll let you know as soon as you&apos;re selected.
                 </span>
               </p>
 
               <p className="mt-2.5 text-sm md:text-base font-semibold text-emerald-700">
-                We maintain an open pipeline with companies for any role that opens up—before
-                it&apos;s posted anywhere else (plus fresh internships and 0–5 year jobs
-                added daily).
+                We maintain an open pipeline with companies for any role that
+                opens up—before it&apos;s posted anywhere else (plus fresh
+                internships and 0–5 year jobs added daily).
               </p>
 
               <div className="mt-4 flex flex-wrap justify-center md:justify-start gap-3">
@@ -717,7 +871,10 @@ export default function LandingPage({
       </section>
 
       {/* Active Company Pipelines Section */}
-      <section id="pipelines" className="bg-white border-t border-b border-gray-100">
+      <section
+        id="pipelines"
+        className="bg-white border-t border-b border-gray-100"
+      >
         <div className="mx-auto max-w-6xl px-4 py-10 space-y-6">
           <div className="flex flex-col md:flex-row md:items-end md:justify-between gap-3">
             <div>
@@ -725,8 +882,9 @@ export default function LandingPage({
                 Continuous Company Talent Pipelines
               </h2>
               <p className="mt-1 text-sm text-gray-700">
-                Select your target role categories in your profile to stay visible for upcoming
-                internships, entry-level roles, and early-career openings (0–5 years experience).
+                Select your target role categories in your profile to stay
+                visible for upcoming internships, entry-level roles, and
+                early-career openings (0–5 years experience).
               </p>
             </div>
             <button
@@ -748,7 +906,9 @@ export default function LandingPage({
                   <span className="inline-block text-xs font-semibold px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
                     {p.focus}
                   </span>
-                  <h3 className="mt-3 text-base font-bold text-blue-900">{p.company}</h3>
+                  <h3 className="mt-3 text-base font-bold text-blue-900">
+                    {p.company}
+                  </h3>
                   <p className="mt-1.5 text-xs text-gray-600">{p.note}</p>
                   <div className="mt-3 flex flex-wrap gap-1.5">
                     {p.roles.map((r) => (
@@ -1104,8 +1264,13 @@ export default function LandingPage({
             Inside YPropel you&apos;ll find:
           </h3>
           <ul className="space-y-1 text-sm text-gray-700 list-disc list-inside">
-            <li>Active company pipelines for students &amp; early-career talent (0–5 years)</li>
-            <li>Internships across tech, business, marketing, and non-profits</li>
+            <li>
+              Active company pipelines for students &amp; early-career talent
+              (0–5 years)
+            </li>
+            <li>
+              Internships across tech, business, marketing, and non-profits
+            </li>
             <li>Entry-level &amp; hourly roles for new grads and students</li>
           </ul>
         </div>
@@ -1115,7 +1280,8 @@ export default function LandingPage({
       <section className="bg-white">
         <div className="mx-auto max-w-6xl px-4 py-6 grid grid-cols-2 sm:grid-cols-4 gap-6 items-center text-center">
           <div className="text-sm text-gray-500">
-            <span className="font-semibold text-blue-900">7,000+</span> student &amp; early-career members
+            <span className="font-semibold text-blue-900">7,000+</span> student
+            &amp; early-career members
           </div>
           <div className="text-sm text-gray-500">Active company pipelines</div>
           <div className="text-sm text-gray-500">
@@ -1447,7 +1613,8 @@ export default function LandingPage({
             Ready to join active company pipelines?
           </h2>
           <p className="mt-2 text-blue-100">
-            Create your free profile and get matched for student &amp; early-career opportunities (0–5 years).
+            Create your free profile and get matched for student &amp;
+            early-career opportunities (0–5 years).
           </p>
           <button
             onClick={() => openAuthModal("signup")}

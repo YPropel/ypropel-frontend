@@ -3,6 +3,8 @@ import { useRouter } from "next/router";
 import Link from "next/link";
 import { apiFetch } from "../apiClient";
 
+const MIN_PASSWORD_LENGTH = 7;
+
 const EmployerSignup = () => {
   const router = useRouter();
   const redirectPath =
@@ -23,14 +25,15 @@ const EmployerSignup = () => {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    setResendMessage(null);
 
     if (!name.trim() || !email.trim() || !password) {
       setError("Full name, work email, and password are required.");
       return;
     }
 
-    if (password.length < 6) {
-      setError("Password must be at least 6 characters.");
+    if (password.length < MIN_PASSWORD_LENGTH) {
+      setError(`Password must be at least ${MIN_PASSWORD_LENGTH} characters.`);
       return;
     }
 
@@ -54,19 +57,22 @@ const EmployerSignup = () => {
         return;
       }
 
-      if (data.requiresEmailVerification) {
+      if (data.requiresEmailVerification || !data.token) {
         setVerificationSent(true);
         return;
       }
 
-      if (data.token) {
-        localStorage.setItem("token", data.token);
-        if (data.user) {
-          localStorage.setItem("user", JSON.stringify(data.user));
-          localStorage.setItem("userId", String(data.user.id));
+      localStorage.setItem("token", data.token);
+      if (data.user) {
+        localStorage.setItem("user", JSON.stringify(data.user));
+        localStorage.setItem("userId", String(data.user.id));
+        if (data.user.name) {
+          localStorage.setItem("userName", data.user.name);
         }
-        router.push(redirectPath);
+        localStorage.setItem("role", data.user.is_admin ? "admin" : "user");
       }
+      window.dispatchEvent(new Event("login"));
+      router.push(redirectPath);
     } catch (err) {
       console.error("Employer signup error:", err);
       setError("Something went wrong. Please try again.");
@@ -76,6 +82,9 @@ const EmployerSignup = () => {
   };
 
   const handleResend = async () => {
+    const trimmedEmail = email.trim();
+    if (!trimmedEmail) return;
+
     setResending(true);
     setResendMessage(null);
     setError(null);
@@ -84,7 +93,7 @@ const EmployerSignup = () => {
       const response = await apiFetch("/auth/resend-verification", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: email.trim() }),
+        body: JSON.stringify({ email: trimmedEmail }),
       });
 
       const data = await response.json().catch(() => ({}));
@@ -93,7 +102,10 @@ const EmployerSignup = () => {
         return;
       }
 
-      setResendMessage(data.message || "Verification email resent.");
+      setResendMessage(
+        data.message ||
+          "Verification email resent. Please check your inbox and spam/junk folder."
+      );
     } catch (err) {
       console.error("Resend verification error:", err);
       setError("Failed to resend email. Please try again.");
@@ -132,6 +144,10 @@ const EmployerSignup = () => {
                   Click the link in that email to activate your account and continue to{" "}
                   <span className="font-semibold">Create Your Company Profile</span>.
                 </p>
+                <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+                  Don&apos;t see it in your inbox? Be sure to check your{" "}
+                  <span className="font-semibold">spam or junk folder</span>.
+                </p>
 
                 {resendMessage && (
                   <p className="rounded-lg bg-white px-3 py-2 text-sm font-medium text-emerald-700">
@@ -139,7 +155,7 @@ const EmployerSignup = () => {
                   </p>
                 )}
 
-                <div className="pt-2">
+                <div className="flex flex-wrap gap-3 pt-2">
                   <button
                     type="button"
                     onClick={handleResend}
@@ -147,6 +163,16 @@ const EmployerSignup = () => {
                     className="rounded-lg bg-emerald-600 px-4 py-2 font-semibold text-white transition hover:bg-emerald-700 disabled:opacity-50"
                   >
                     {resending ? "Resending..." : "Resend Confirmation Email"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setVerificationSent(false);
+                      setResendMessage(null);
+                    }}
+                    className="rounded-lg border border-gray-300 bg-white px-4 py-2 font-semibold text-gray-700 transition hover:bg-gray-50"
+                  >
+                    Edit details
                   </button>
                 </div>
               </div>
@@ -192,7 +218,8 @@ const EmployerSignup = () => {
                   <input
                     id="employer-password"
                     type="password"
-                    placeholder="At least 6 characters"
+                    placeholder={`At least ${MIN_PASSWORD_LENGTH} characters`}
+                    minLength={MIN_PASSWORD_LENGTH}
                     className="w-full rounded-lg border border-gray-300 px-3 py-2.5 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
