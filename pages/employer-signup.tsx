@@ -63,6 +63,7 @@ const EmployerSignup = () => {
         localStorage.setItem("token", data.token);
         if (data.user) {
           localStorage.setItem("user", JSON.stringify(data.user));
+          localStorage.setItem("userId", String(data.user.id));
         }
         router.push(redirectPath);
       }
@@ -211,7 +212,10 @@ const EmployerSignup = () => {
 
             <p className="mt-6 text-center text-sm text-gray-600">
               Already have an employer account?{" "}
-              <Link href="/signin" className="font-semibold text-blue-600 hover:underline">
+              <Link
+                href={`/?view=login&redirect=${encodeURIComponent(redirectPath)}`}
+                className="font-semibold text-blue-600 hover:underline"
+              >
                 Sign in
               </Link>
             </p>
