@@ -107,6 +107,7 @@ function isOptedInToPipeline(member: PipelineMember): boolean {
       false
   );
 }
+
 function matchesPillar(
   member: PipelineMember,
   pillar?: PipelinePillar
@@ -137,6 +138,7 @@ function inferBestPillarSlug(
   }
   return pillars[0]?.slug || "software-engineering";
 }
+
 export default function EmployerPipelinePage() {
   const router = useRouter();
   const [pillars, setPillars] = useState<PipelinePillar[]>([]);
@@ -315,7 +317,7 @@ export default function EmployerPipelinePage() {
       }
 
       if (!res.ok) {
-        alert(data?.error || "Could not add candidate to your company pool.");
+        alert(data?.error || "Could not save candidate to your shortlist.");
         return;
       }
 
@@ -331,8 +333,8 @@ export default function EmployerPipelinePage() {
         )}&added=${encodeURIComponent(String(member.id))}`
       );
     } catch (err) {
-      console.error("Failed to add candidate to company pool:", err);
-      alert("Network error adding candidate to your company pool.");
+      console.error("Failed to save candidate to shortlist:", err);
+      alert("Network error saving candidate to your shortlist.");
     } finally {
       setAddingMemberId(null);
     }
@@ -373,7 +375,7 @@ export default function EmployerPipelinePage() {
                   href="/company-pools"
                   className="rounded-lg border border-blue-900 bg-white px-4 py-2 text-sm font-semibold text-blue-900 hover:bg-blue-50"
                 >
-                  My Company Pools
+                  Saved Candidates
                 </Link>
               )}
               <Link
@@ -394,12 +396,12 @@ export default function EmployerPipelinePage() {
                   ? `${activePillar.label} Pipeline`
                   : "All Active Early-Career Pipelines"}
               </h1>
-             <p className="mt-1 text-sm text-gray-600">
+              <p className="mt-1 text-sm text-gray-600">
                 Showing early-career candidates (0–5 yrs) who toggled{" "}
                 <strong className="text-gray-800">
                   “Include Me in Company Pipelines &amp; Share My Resume”
                 </strong>{" "}
-                and selected this pipeline track in their target roles.
+                and selected this track in their target roles.
               </p>
             </div>
 
@@ -464,7 +466,7 @@ export default function EmployerPipelinePage() {
                 No matching opted-in candidates for this filter yet
               </h2>
               <p className="text-sm text-gray-600 max-w-lg mx-auto">
-                Try switching to another pipeline pool, clearing your search keyword, or
+                Try switching to another pipeline track, clearing your search keyword, or
                 emailing{" "}
                 <a
                   href="mailto:ypropel@ypropel.com"
@@ -603,7 +605,7 @@ export default function EmployerPipelinePage() {
                         onClick={() => handleAddToCompanyPool(member)}
                         className="rounded-lg bg-blue-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-950 disabled:opacity-60"
                       >
-                        {isAdding ? "Adding..." : "Add to Company Pool"}
+                        {isAdding ? "Saving..." : "Save Candidate"}
                       </button>
                     </div>
                   </div>
