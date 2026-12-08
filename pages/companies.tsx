@@ -9,31 +9,92 @@ type Company = {
   location: string;
   description: string;
   logo_url: string;
+  user_id?: number;
+  owner_id?: number;
 };
+
+function getUserIdFromToken(): number | null {
+  if (typeof window === "undefined") return null;
+  const token = localStorage.getItem("token");
+  if (!token) return null;
+
+  try {
+    const parts = token.split(".");
+    if (parts.length !== 3) return null;
+    const base64 = parts[1].replace(/-/g, "+").replace(/_/g, "/");
+    const payload = JSON.parse(window.atob(base64));
+    const rawId = payload?.userId ?? payload?.id ?? payload?.sub;
+    const parsed = Number(rawId);
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+  } catch {
+    return null;
+  }
+}
 
 const CompaniesPage = () => {
   const [companies, setCompanies] = useState<Company[]>([]);
+  const [ownedCompanyId, setOwnedCompanyId] = useState<number | null>(null);
+  const [currentUserId, setCurrentUserId] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const router = useRouter();
 
   useEffect(() => {
+    const uid = getUserIdFromToken();
+    setCurrentUserId(uid);
+
+    const token =
+      typeof window !== "undefined" ? localStorage.getItem("token") : null;
+
     const fetchCompanies = async () => {
       try {
         const response = await apiFetch("/companies");
         if (response.ok) {
           const data = await response.json();
-          setCompanies(data);
+          setCompanies(Array.isArray(data) ? data : []);
         } else {
           const errorData = await response.json();
           setError(errorData.error || "Failed to load companies.");
         }
-      } catch (error) {
+      } catch {
         setError("Something went wrong.");
       }
     };
 
+    const fetchOwnedCompany = async () => {
+      if (!token) return;
+      try {
+        const res = await apiFetch("/company-pools", {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        if (res.ok) {
+          const data = await res.json();
+          if (data?.company?.id) {
+            setOwnedCompanyId(Number(data.company.id));
+          }
+        }
+      } catch {
+        // Fallback to user_id / owner_id comparison on company objects
+      }
+    };
+
     fetchCompanies();
+    fetchOwnedCompany();
   }, []);
+
+  const isOwnCompany = (company: Company): boolean => {
+    if (ownedCompanyId !== null && Number(company.id) === ownedCompanyId) {
+      return true;
+    }
+    const ownerField = company.user_id ?? company.owner_id;
+    if (
+      currentUserId !== null &&
+      ownerField !== undefined &&
+      Number(ownerField) === currentUserId
+    ) {
+      return true;
+    }
+    return false;
+  };
 
   return (
     <div className="container mx-auto p-6">
@@ -44,13 +105,21 @@ const CompaniesPage = () => {
         {companies.map((company) => (
           <div key={company.id} className="border p-4 rounded shadow-sm">
             {company.logo_url && (
-              <img src={company.logo_url} alt={company.name} className="h-20 mb-2 object-contain" />
+              <img
+                src={company.logo_url}
+                alt={company.name}
+                className="h-20 mb-2 object-contain"
+              />
             )}
             <h2 className="text-xl font-semibold">{company.name}</h2>
-            <p><strong>Industry:</strong> {company.industry}</p>
-            <p><strong>Location:</strong> {company.location}</p>
+            <p>
+              <strong>Industry:</strong> {company.industry}
+            </p>
+            <p>
+              <strong>Location:</strong> {company.location}
+            </p>
 
-            <div className="mt-4 flex items-center gap-2">
+            <div className="mt-4 flex flex-wrap items-center gap-2">
               <button
                 type="button"
                 onClick={() => router.push(`/company/${company.id}`)}
@@ -59,13 +128,17 @@ const CompaniesPage = () => {
                 View Profile
               </button>
 
-              <button
-                type="button"
-                onClick={() => router.push(`/company-pools?companyId=${company.id}`)}
-                className="px-4 py-2 bg-indigo-600 text-white rounded hover:bg-indigo-700"
-              >
-                Open Role Pipeline
-              </button>
+              {isOwnCompany(company) && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    router.push(`/company-pools?companyId=${company.id}`)
+                  }
+                  className="px-4 py-2 bg-indigo-600 text-white rounded hover:bg-indigo-700"
+                >
+                  Open Role Pipeline
+                </button>
+              )}
             </div>
           </div>
         ))}
