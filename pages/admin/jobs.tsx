@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { apiFetch } from "../../apiClient"; 
+import { apiFetch } from "../../apiClient";
 
 type Job = {
   id: number;
@@ -22,6 +22,7 @@ type Job = {
 type Category = {
   id: number;
   name: string;
+  pillar_slug?: string | null;
 };
 
 const JOB_TYPES = [
@@ -34,7 +35,7 @@ export default function AdminJobsPage() {
   // Admin auth state
   const [isAuthorized, setIsAuthorized] = useState<boolean | null>(null);
 
-  // Your original states below - unchanged
+  // Your original states below
   const [jobs, setJobs] = useState<Job[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -119,19 +120,32 @@ export default function AdminJobsPage() {
     fetchJobs();
   }, [token, refreshFlag, isAuthorized]);
 
-  // Only fetch categories if authorized
+  // Fetch job categories from /job-categories
   useEffect(() => {
     if (!isAuthorized || !token) return;
 
-    apiFetch("/admin/job-categories", {
+    apiFetch("/job-categories", {
       headers: { Authorization: `Bearer ${token}` },
     })
-      .then((res) => {
-        if (!res.ok) throw new Error(`Failed to fetch categories: ${res.statusText}`);
+      .then(async (res) => {
+        if (!res.ok) {
+          const text = await res.text().catch(() => "");
+          throw new Error(`HTTP ${res.status}: ${text || res.statusText}`);
+        }
         return res.json();
       })
-      .then(setCategories)
-      .catch((err) => console.error("Category fetch error:", err));
+      .then((data) => {
+        const list = Array.isArray(data)
+          ? data
+          : Array.isArray(data?.categories)
+          ? data.categories
+          : [];
+        setCategories(list);
+      })
+      .catch((err) => {
+        console.error("Category fetch error:", err);
+        setError(err.message || "Failed to load categories");
+      });
   }, [token, refreshFlag, isAuthorized]);
 
   // Fetch countries once
@@ -206,7 +220,9 @@ export default function AdminJobsPage() {
   ) {
     const { name, value, type } = e.target;
     const val =
-      type === "checkbox" && "checked" in e.target ? (e.target as HTMLInputElement).checked : value;
+      type === "checkbox" && "checked" in e.target
+        ? (e.target as HTMLInputElement).checked
+        : value;
 
     setFormData((prev) => ({
       ...prev,
@@ -297,7 +313,7 @@ export default function AdminJobsPage() {
     return <p>Loading authorization...</p>;
   }
   if (isAuthorized === false) {
-    return null; // or redirect placeholder while redirect happens
+    return null;
   }
 
   return (
@@ -307,7 +323,9 @@ export default function AdminJobsPage() {
       {error && <p className="text-red-600 mb-4">{error}</p>}
 
       {/* Job Form */}
-      <h2 className="text-2xl font-semibold mb-4">{selectedJob ? "Edit Job Posting" : "Create New Job Posting"}</h2>
+      <h2 className="text-2xl font-semibold mb-4">
+        {selectedJob ? "Edit Job Posting" : "Create New Job Posting"}
+      </h2>
 
       <form onSubmit={handleSubmit} className="space-y-4 max-w-xl mb-8">
         {/* Job Type */}
@@ -331,21 +349,23 @@ export default function AdminJobsPage() {
             ))}
           </select>
         </div>
-          {/* Company Name */}
-            <div>
-              <label htmlFor="company" className="block font-semibold mb-1">
-                Company Name <span className="text-red-600">*</span>
-              </label>
-              <input
-                id="company"
-                name="company"
-                type="text"
-                value={formData.company || ""}
-                onChange={handleChange}
-                required
-                className="w-full border rounded px-3 py-2"
-              />
-            </div>
+
+        {/* Company Name */}
+        <div>
+          <label htmlFor="company" className="block font-semibold mb-1">
+            Company Name <span className="text-red-600">*</span>
+          </label>
+          <input
+            id="company"
+            name="company"
+            type="text"
+            value={formData.company || ""}
+            onChange={handleChange}
+            required
+            className="w-full border rounded px-3 py-2"
+          />
+        </div>
+
         {/* Category */}
         <div>
           <label htmlFor="category" className="block font-semibold mb-1">
@@ -373,7 +393,7 @@ export default function AdminJobsPage() {
               type="text"
               value={newCategoryName}
               onChange={(e) => setNewCategoryName(e.target.value)}
-              placeholder="New category name - add new cateogy to jobs category list if needed"
+              placeholder="New category name - add new category to jobs category list if needed"
               className="border rounded px-3 py-1 flex-grow"
             />
             <button
@@ -387,7 +407,10 @@ export default function AdminJobsPage() {
                       "Content-Type": "application/json",
                       Authorization: `Bearer ${token}`,
                     },
-                    body: JSON.stringify({ name: newCategoryName.trim() }),
+                    body: JSON.stringify({
+                      name: newCategoryName.trim(),
+                      pillar_slug: "general-other",
+                    }),
                   });
                   if (!res.ok) {
                     const data = await res.json();
@@ -509,7 +532,8 @@ export default function AdminJobsPage() {
             value={formData.city || ""}
             onChange={handleChange}
             disabled={
-              !formData.state || !(formData.country === "USA" || formData.country === "United States")
+              !formData.state ||
+              !(formData.country === "USA" || formData.country === "United States")
             }
             className="w-full border rounded px-3 py-2"
           >
@@ -562,7 +586,6 @@ export default function AdminJobsPage() {
           <label htmlFor="apply_url" className="block font-semibold mb-1">
             Apply URL <span className="text-red-600">*</span>
           </label>
-
           <input
             id="apply_url"
             name="apply_url"
@@ -690,7 +713,9 @@ export default function AdminJobsPage() {
                 <td className="border px-4 py-2">{job.state}</td>
                 <td className="border px-4 py-2">{job.city}</td>
                 <td className="border px-4 py-2">{job.is_active ? "Yes" : "No"}</td>
-                <td className="border px-4 py-2">{job.expires_at ? new Date(job.expires_at).toLocaleDateString() : "—"}</td>
+                <td className="border px-4 py-2">
+                  {job.expires_at ? new Date(job.expires_at).toLocaleDateString() : "—"}
+                </td>
                 <td className="border px-4 py-2 space-x-2">
                   <button
                     onClick={() => setSelectedJob(job)}
