@@ -49,13 +49,24 @@ const CompaniesPage = () => {
             <h2 className="text-xl font-semibold">{company.name}</h2>
             <p><strong>Industry:</strong> {company.industry}</p>
             <p><strong>Location:</strong> {company.location}</p>
-            
-            <button
-              onClick={() => router.push(`/company/${company.id}`)}
-              className="mt-4 px-4 py-2 bg-blue-500 text-white rounded"
-            >
-              View Profile
-            </button>
+
+            <div className="mt-4 flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => router.push(`/company/${company.id}`)}
+                className="px-4 py-2 bg-blue-500 text-white rounded hover:bg-blue-600"
+              >
+                View Profile
+              </button>
+
+              <button
+                type="button"
+                onClick={() => router.push(`/company/${company.id}/create-pool`)}
+                className="px-4 py-2 bg-indigo-600 text-white rounded hover:bg-indigo-700"
+              >
+                Create Pool
+              </button>
+            </div>
           </div>
         ))}
       </div>
