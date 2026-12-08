@@ -41,6 +41,13 @@ export default function JobDetailsPage() {
   const [loading, setLoading] = useState(true);
   const [isGuest, setIsGuest] = useState(false);
 
+  const saveReturnTarget = (target: string) => {
+    if (typeof window === "undefined") return;
+    try {
+      sessionStorage.setItem("returnTo", target);
+    } catch {}
+  };
+
   // 1️⃣ Load the job
   useEffect(() => {
     if (!id) return;
@@ -104,6 +111,8 @@ export default function JobDetailsPage() {
       </div>
     );
 
+  const jobReturnPath = `/jobs/${job.id}`;
+
   return (
     <>
       <Head>
@@ -130,13 +139,13 @@ export default function JobDetailsPage() {
               {job.salary && <span>• {job.salary}</span>}
               {(job.city || job.state || job.country) && (
                 <span>
-                  • {[job.city, job.state, job.country].filter(Boolean).join(", ")}
+                  - {[job.city, job.state, job.country].filter(Boolean).join(", ")}
                 </span>
               )}
               {job.category && <span>• {job.category}</span>}
               {job.posted_at && (
                 <span className="text-gray-500 text-sm">
-                  • Posted {new Date(job.posted_at).toLocaleDateString()}
+                  - Posted {new Date(job.posted_at).toLocaleDateString()}
                 </span>
               )}
             </div>
@@ -144,7 +153,8 @@ export default function JobDetailsPage() {
             <div className="mt-6 flex flex-wrap gap-3">
               {isGuest ? (
                 <Link
-                  href={`/main?next=/jobs/${job.id}`}
+                  href={`/main?next=${jobReturnPath}&redirect=${jobReturnPath}`}
+                  onClick={() => saveReturnTarget(jobReturnPath)}
                   className="inline-flex items-center rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold px-5 py-3"
                 >
                   Sign Up Free to Apply
@@ -200,7 +210,8 @@ export default function JobDetailsPage() {
                   </p>
                   <div className="pt-1">
                     <Link
-                      href={`/main?next=/jobs/${job.id}`}
+                      href={`/main?next=${jobReturnPath}&redirect=${jobReturnPath}`}
+                      onClick={() => saveReturnTarget(jobReturnPath)}
                       className="inline-block rounded-lg bg-emerald-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700"
                     >
                       Sign Up Free to Apply →

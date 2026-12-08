@@ -75,6 +75,13 @@ export default function JobsPage() {
     }
   }, []);
 
+  const saveReturnTarget = (target: string) => {
+    if (typeof window === "undefined") return;
+    try {
+      sessionStorage.setItem("returnTo", target);
+    } catch {}
+  };
+
   // Helper: record interest when signed-in user applies from the list
   const recordInterest = async (jobId: number) => {
     if (typeof window === "undefined") return;
@@ -214,6 +221,9 @@ export default function JobsPage() {
   if (!router.isReady || loading) return <p className="p-4">Loading jobs...</p>;
   if (error) return <p className="p-4 text-red-600">Error: {error}</p>;
 
+  const listReturnPath = `/jobs?type=${currentType}`;
+  const encodedListReturn = encodeURIComponent(listReturnPath);
+
   return (
     <div className="max-w-5xl mx-auto p-6">
       {isGuest && (
@@ -228,7 +238,8 @@ export default function JobsPage() {
             </p>
           </div>
           <Link
-            href={`/main?next=${encodeURIComponent(`/jobs?type=${currentType}`)}`}
+            href={`/main?next=${encodedListReturn}&redirect=${encodedListReturn}`}
+            onClick={() => saveReturnTarget(listReturnPath)}
             className="shrink-0 rounded-lg bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-700"
           >
             Join Free / Sign In
@@ -353,6 +364,7 @@ export default function JobsPage() {
             const isExpanded = expandedJobId === job.id;
             const { preview: descriptionPreview, isTruncated } =
               getPreviewDescription(job.description);
+            const jobReturnPath = `/jobs/${job.id}`;
 
             return (
               <li
@@ -363,7 +375,7 @@ export default function JobsPage() {
                   <div>
                     <h2 className="text-xl font-semibold">
                       <Link
-                        href={`/jobs/${job.id}`}
+                        href={jobReturnPath}
                         className="text-blue-900 hover:underline"
                       >
                         {job.title}
@@ -399,7 +411,7 @@ export default function JobsPage() {
                       {isExpanded ? "Hide Details" : "View Details"}
                     </button>
                     <Link
-                      href={`/jobs/${job.id}`}
+                      href={jobReturnPath}
                       className="rounded-lg bg-emerald-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700"
                     >
                       {isGuest ? "Preview & Apply" : "Open Role"}
@@ -430,7 +442,8 @@ export default function JobsPage() {
                             <strong>{job.company}</strong>.
                           </span>
                           <Link
-                            href={`/main?next=/jobs/${job.id}`}
+                            href={`/main?next=${jobReturnPath}&redirect=${jobReturnPath}`}
+                            onClick={() => saveReturnTarget(jobReturnPath)}
                             className="shrink-0 rounded-md bg-emerald-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700 text-center"
                           >
                             Sign Up Free to Apply →

@@ -170,13 +170,29 @@ export default function LandingPage({
   const [showAuthModal, setShowAuthModal] = useState(false);
 
   // ---- Redirect helpers ----
+  const isSafeInternalPath = (
+    value: string | string[] | null | undefined
+  ) => {
+    const str = Array.isArray(value) ? value[0] : value;
+    if (!str) return false;
+    return str.startsWith("/") && !str.startsWith("//");
+  };
+
   const getRedirectTarget = () => {
     if (typeof window === "undefined") return "/";
     const qs = new URLSearchParams(window.location.search);
-    const fromQuery = qs.get("redirect");
-    const fromSession = sessionStorage.getItem("returnTo");
-    const candidate = fromQuery || fromSession || "/";
-    return candidate.startsWith("/") ? candidate : "/";
+    const candidates = [
+      router.query.next,
+      router.query.redirect,
+      qs.get("next"),
+      qs.get("redirect"),
+      sessionStorage.getItem("returnTo"),
+    ];
+    for (const c of candidates) {
+      const val = Array.isArray(c) ? c[0] : c;
+      if (isSafeInternalPath(val)) return val!;
+    }
+    return "/";
   };
 
   const finishLogin = () => {
@@ -184,7 +200,7 @@ export default function LandingPage({
     try {
       sessionStorage.removeItem("returnTo");
     } catch {}
-    router.replace(target);
+    window.location.assign(target);
   };
 
   useEffect(() => {
@@ -203,6 +219,19 @@ export default function LandingPage({
   useEffect(() => {
     if (typeof window === "undefined") return;
     const qs = new URLSearchParams(window.location.search);
+    const nextParam =
+      router.query.next ||
+      router.query.redirect ||
+      qs.get("next") ||
+      qs.get("redirect");
+    const resolvedNext = Array.isArray(nextParam) ? nextParam[0] : nextParam;
+
+    if (isSafeInternalPath(resolvedNext)) {
+      try {
+        sessionStorage.setItem("returnTo", resolvedNext!);
+      } catch {}
+    }
+
     const v = qs.get("view");
     if (v === "signup") {
       setView(AuthView.SignUp);
@@ -211,7 +240,7 @@ export default function LandingPage({
     } else {
       setView(initialView);
     }
-  }, [initialView]);
+  }, [initialView, router.isReady, router.asPath, router.query.next, router.query.redirect]);
 
   // ----------- Experience levels -----------
   const experienceLevels = [
@@ -426,6 +455,7 @@ export default function LandingPage({
           password: signUpData.password,
           experience_level: signUpData.experienceLevel,
           accountType: "member",
+          redirectTo: getRedirectTarget(),
         }),
       });
       const data = await res.json().catch(() => ({}));
@@ -464,7 +494,10 @@ export default function LandingPage({
       const res = await apiFetch("/auth/resend-verification", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: emailToSend }),
+        body: JSON.stringify({
+          email: emailToSend,
+          redirectTo: getRedirectTarget(),
+        }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
