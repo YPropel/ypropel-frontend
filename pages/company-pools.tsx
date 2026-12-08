@@ -3,6 +3,8 @@ import React, { useEffect, useMemo, useState } from "react";
 import Head from "next/head";
 import Link from "next/link";
 import { useRouter } from "next/router";
+import Avatar from "../components/Avatar";
+import ChatWindow from "../components/ChatWindow";
 import { apiFetch } from "../apiClient";
 
 export interface PipelinePillar {
@@ -25,7 +27,8 @@ interface CompanyInfo {
 interface PooledCandidate {
   id: number;
   company_id: number;
-  candidate_user_id: number;
+  candidate_user_id?: number;
+  user_id?: number;
   pillar: string;
   stage?: string;
   notes: string;
@@ -34,39 +37,91 @@ interface PooledCandidate {
   name?: string;
   email?: string;
   title?: string;
+  tagline?: string;
   major?: string;
+  major_other?: string | null;
   university?: string;
-  graduation_year?: string | number;
+  graduation_year?: string | number | null;
   experience_level?: string;
   skills?: string[] | string;
+  courses_completed?: string;
+  projects_completed?: string;
+  volunteering_work?: string;
+  company?: string;
   city?: string;
   state?: string;
   country?: string;
   photo_url?: string;
-  resume_url?: string;
+  resume_url?: string | null;
+  open_to_opportunities?: boolean;
+  pipeline_opt_in?: boolean;
+  target_roles?: string[] | string;
+  target_role_other?: string | null;
 }
 
-function normalizeSkills(value: unknown): string[] {
+const BEFORE_2015_VALUE = 2014;
+
+function formatGraduationYear(year?: string | number | null): string | null {
+  if (!year) return null;
+  return Number(year) === BEFORE_2015_VALUE ? "Before 2015" : String(year);
+}
+
+function formatSkillsText(value: unknown): string {
   if (Array.isArray(value)) {
-    return value.map((v) => String(v || "").trim()).filter(Boolean);
+    return value
+      .map((v) => String(v || "").trim())
+      .filter(Boolean)
+      .join(", ");
   }
   if (typeof value === "string") {
     const trimmed = value.trim();
-    if (!trimmed) return [];
+    if (!trimmed) return "";
     if (trimmed.startsWith("[")) {
       try {
         const parsed = JSON.parse(trimmed);
         if (Array.isArray(parsed)) {
-          return parsed.map((v) => String(v || "").trim()).filter(Boolean);
+          return parsed
+            .map((v) => String(v || "").trim())
+            .filter(Boolean)
+            .join(", ");
         }
       } catch {}
     }
-    return trimmed
-      .split(/[,|;/]+/)
-      .map((v) => v.trim())
-      .filter(Boolean);
+    return trimmed;
   }
-  return [];
+  return "";
+}
+
+function normalizeSkills(value: unknown): string[] {
+  const text = formatSkillsText(value);
+  if (!text) return [];
+  return text
+    .split(/[,|;/]+/)
+    .map((v) => v.trim())
+    .filter(Boolean);
+}
+
+function getCandidateUserId(cand: PooledCandidate): number | null {
+  const raw = cand.candidate_user_id ?? cand.user_id;
+  const num = Number(raw);
+  return Number.isFinite(num) && num > 0 ? num : null;
+}
+
+function getCandidateTargetRoles(cand: PooledCandidate): string[] {
+  const roles = Array.isArray(cand.target_roles)
+    ? cand.target_roles.map((r) => String(r || "").trim()).filter(Boolean)
+    : typeof cand.target_roles === "string" && cand.target_roles.trim() !== ""
+    ? cand.target_roles
+        .split(/[,|;/]+/)
+        .map((r) => r.trim())
+        .filter(Boolean)
+    : [];
+  const other =
+    typeof cand.target_role_other === "string" &&
+    cand.target_role_other.trim() !== ""
+      ? [cand.target_role_other.trim()]
+      : [];
+  return Array.from(new Set([...roles, ...other]));
 }
 
 export default function CompanyPoolsPage() {
@@ -82,6 +137,12 @@ export default function CompanyPoolsPage() {
   const [notesDraft, setNotesDraft] = useState<Record<number, string>>({});
   const [savingId, setSavingId] = useState<number | null>(null);
   const [savedBanner, setSavedBanner] = useState<string | null>(null);
+
+  const [viewingCandidate, setViewingCandidate] = useState<PooledCandidate | null>(
+    null
+  );
+  const [loadingProfileDetail, setLoadingProfileDetail] = useState(false);
+  const [chatWithUserId, setChatWithUserId] = useState<number | null>(null);
 
   // Load pillars from DB
   useEffect(() => {
@@ -198,7 +259,7 @@ export default function CompanyPoolsPage() {
         c.name,
         c.email,
         c.title,
-        c.major,
+        c.major_other || c.major,
         c.university,
         c.city,
         c.state,
@@ -213,6 +274,40 @@ export default function CompanyPoolsPage() {
       return haystack.includes(q);
     });
   }, [candidates, selectedPillar, searchQuery]);
+
+  const handleOpenCandidateProfile = async (cand: PooledCandidate) => {
+    setViewingCandidate(cand);
+    const memberId = getCandidateUserId(cand);
+    const token =
+      typeof window !== "undefined" ? localStorage.getItem("token") : null;
+
+    if (!memberId || !token) return;
+
+    setLoadingProfileDetail(true);
+    try {
+      const res = await apiFetch(`/users/${memberId}`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (res.ok) {
+        const fullUser = await res.json();
+        setViewingCandidate((prev) =>
+          prev && prev.id === cand.id
+            ? {
+                ...prev,
+                ...fullUser,
+                id: prev.id,
+                pillar: prev.pillar,
+                notes: prev.notes,
+              }
+            : prev
+        );
+      }
+    } catch (err) {
+      console.error("Could not load full candidate profile:", err);
+    } finally {
+      setLoadingProfileDetail(false);
+    }
+  };
 
   const handlePillarTab = (next: string) => {
     setSelectedPillar(next);
@@ -287,6 +382,16 @@ export default function CompanyPoolsPage() {
       setSavingId(null);
     }
   };
+
+  const viewingRoles = viewingCandidate
+    ? getCandidateTargetRoles(viewingCandidate)
+    : [];
+  const viewingSkillsText = viewingCandidate
+    ? formatSkillsText(viewingCandidate.skills)
+    : "";
+  const viewingGradYear = viewingCandidate
+    ? formatGraduationYear(viewingCandidate.graduation_year)
+    : null;
 
   return (
     <>
@@ -463,11 +568,13 @@ export default function CompanyPoolsPage() {
             <div className="space-y-4">
               {filteredCandidates.map((cand) => {
                 const skills = normalizeSkills(cand.skills);
+                const majorDisplay = cand.major_other || cand.major;
                 const locationText = [cand.city, cand.state, cand.country]
                   .filter(Boolean)
                   .join(", ");
                 const draftNote = notesDraft[cand.id] ?? cand.notes ?? "";
                 const noteChanged = draftNote !== (cand.notes || "");
+                const memberUserId = getCandidateUserId(cand);
 
                 return (
                   <div
@@ -475,56 +582,63 @@ export default function CompanyPoolsPage() {
                     className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm space-y-4"
                   >
                     <div className="flex flex-col lg:flex-row lg:items-start lg:justify-between gap-4">
-                      <div className="space-y-2">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <h2 className="text-lg font-bold text-blue-900">
-                            {cand.name || "YPropel Member"}
-                          </h2>
-                          <span className="rounded-full bg-blue-50 px-2.5 py-0.5 text-xs font-semibold text-blue-900">
-                            {pillarMap[cand.pillar]?.short_label || cand.pillar}
-                          </span>
-                        </div>
-
-                        {cand.title && (
-                          <p className="text-sm text-gray-700">{cand.title}</p>
-                        )}
-
-                        <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-gray-500">
-                          {locationText && <span>📍 {locationText}</span>}
-                          {cand.major && <span>📚 {cand.major}</span>}
-                          {cand.university && (
-                            <span>
-                              🎓 {cand.university}
-                              {cand.graduation_year
-                                ? ` (${cand.graduation_year})`
-                                : ""}
+                      <div className="flex items-start gap-3.5">
+                        <Avatar
+                          name={cand.name || "YPropel Member"}
+                          photoUrl={cand.photo_url}
+                          size={52}
+                        />
+                        <div className="space-y-2">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <h2 className="text-lg font-bold text-blue-900">
+                              {cand.name || "YPropel Member"}
+                            </h2>
+                            <span className="rounded-full bg-blue-50 px-2.5 py-0.5 text-xs font-semibold text-blue-900">
+                              {pillarMap[cand.pillar]?.short_label || cand.pillar}
                             </span>
+                          </div>
+
+                          {cand.title && (
+                            <p className="text-sm text-gray-700">{cand.title}</p>
                           )}
-                          {cand.experience_level && (
-                            <span>⏱ {cand.experience_level}</span>
-                          )}
-                          {cand.email && (
-                            <a
-                              href={`mailto:${cand.email}`}
-                              className="text-blue-700 underline hover:text-blue-900"
-                            >
-                              ✉️ {cand.email}
-                            </a>
+
+                          <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-gray-500">
+                            {locationText && <span>📍 {locationText}</span>}
+                            {majorDisplay && <span>📚 {majorDisplay}</span>}
+                            {cand.university && (
+                              <span>
+                                🎓 {cand.university}
+                                {formatGraduationYear(cand.graduation_year)
+                                  ? ` (${formatGraduationYear(cand.graduation_year)})`
+                                  : ""}
+                              </span>
+                            )}
+                            {cand.experience_level && (
+                              <span>⏱ {cand.experience_level}</span>
+                            )}
+                            {cand.email && (
+                              <a
+                                href={`mailto:${cand.email}`}
+                                className="text-blue-700 underline hover:text-blue-900"
+                              >
+                                ✉️ {cand.email}
+                              </a>
+                            )}
+                          </div>
+
+                          {skills.length > 0 && (
+                            <div className="flex flex-wrap gap-1.5 pt-1">
+                              {skills.slice(0, 10).map((skill) => (
+                                <span
+                                  key={skill}
+                                  className="rounded-md bg-gray-100 px-2 py-0.5 text-xs text-gray-700"
+                                >
+                                  {skill}
+                                </span>
+                              ))}
+                            </div>
                           )}
                         </div>
-
-                        {skills.length > 0 && (
-                          <div className="flex flex-wrap gap-1.5 pt-1">
-                            {skills.slice(0, 10).map((skill) => (
-                              <span
-                                key={skill}
-                                className="rounded-md bg-gray-100 px-2 py-0.5 text-xs text-gray-700"
-                              >
-                                {skill}
-                              </span>
-                            ))}
-                          </div>
-                        )}
                       </div>
 
                       <div className="flex flex-wrap items-center gap-2 shrink-0">
@@ -557,12 +671,23 @@ export default function CompanyPoolsPage() {
                           </a>
                         )}
 
-                        <Link
-                          href={`/profile/${cand.candidate_user_id}`}
+                        <button
+                          type="button"
+                          onClick={() => handleOpenCandidateProfile(cand)}
                           className="rounded-lg border border-blue-900 px-3 py-1.5 text-xs font-semibold text-blue-900 hover:bg-blue-50"
                         >
-                          Profile
-                        </Link>
+                          View Profile
+                        </button>
+
+                        {memberUserId && (
+                          <button
+                            type="button"
+                            onClick={() => setChatWithUserId(memberUserId)}
+                            className="rounded-lg bg-green-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-green-700"
+                          >
+                            Message
+                          </button>
+                        )}
 
                         <button
                           type="button"
@@ -607,6 +732,257 @@ export default function CompanyPoolsPage() {
             </div>
           )}
         </main>
+
+        {/* Read-Only Candidate Profile Modal (matches MembersDirectory) */}
+        {viewingCandidate && (
+          <div
+            className="fixed inset-0 bg-black bg-opacity-50 flex justify-center items-center z-50 p-4"
+            onClick={() => setViewingCandidate(null)}
+          >
+            <div
+              className="bg-white p-6 rounded-lg shadow-xl w-full max-w-2xl max-h-[85vh] overflow-y-auto relative"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <button
+                type="button"
+                onClick={() => setViewingCandidate(null)}
+                className="absolute top-3 right-4 text-gray-500 hover:text-gray-800 text-2xl font-bold"
+                aria-label="Close profile"
+              >
+                &times;
+              </button>
+
+              <div className="flex items-start gap-4 border-b pb-4 mb-4">
+                <Avatar
+                  name={viewingCandidate.name || "YPropel Member"}
+                  photoUrl={viewingCandidate.photo_url}
+                  size={80}
+                />
+                <div className="flex-grow">
+                  <h2 className="text-2xl font-bold text-[#001f3f]">
+                    {viewingCandidate.name || "YPropel Member"}
+                  </h2>
+                  {viewingCandidate.title && (
+                    <p className="text-base font-medium text-gray-700">
+                      {viewingCandidate.title}
+                    </p>
+                  )}
+                  {viewingCandidate.tagline && (
+                    <p className="text-sm text-gray-600 mt-0.5">
+                      {viewingCandidate.tagline}
+                    </p>
+                  )}
+                  <div className="flex flex-wrap gap-2 mt-2">
+                    {viewingCandidate.experience_level && (
+                      <span className="inline-block px-2.5 py-0.5 text-xs font-semibold rounded-full bg-blue-100 text-blue-800">
+                        {viewingCandidate.experience_level}
+                      </span>
+                    )}
+                    {viewingCandidate.open_to_opportunities !== false && (
+                      <span className="inline-block px-2.5 py-0.5 text-xs font-semibold rounded-full bg-green-100 text-green-800">
+                        Open to Opportunities
+                      </span>
+                    )}
+                    {viewingCandidate.pipeline_opt_in !== false && (
+                      <span className="inline-block px-2.5 py-0.5 text-xs font-semibold rounded-full bg-indigo-100 text-indigo-800">
+                        Active in Company Pipelines
+                      </span>
+                    )}
+                  </div>
+                  {loadingProfileDetail && (
+                    <p className="text-xs text-gray-400 mt-1">
+                      Refreshing full profile details...
+                    </p>
+                  )}
+                </div>
+              </div>
+
+              <div className="mb-4 pb-4 border-b">
+                <h3 className="text-xs font-bold uppercase tracking-wider text-gray-500 mb-2">
+                  Target Roles &amp; Pipeline Interests
+                </h3>
+                {viewingRoles.length > 0 ? (
+                  <div className="flex flex-wrap gap-1.5">
+                    {viewingRoles.map((role) => (
+                      <span
+                        key={role}
+                        className="px-2.5 py-1 text-xs font-medium rounded-full bg-blue-50 text-blue-800 border border-blue-200"
+                      >
+                        {role}
+                      </span>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-sm text-gray-500">
+                    No target roles specified yet.
+                  </p>
+                )}
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm text-gray-800 mb-4 pb-4 border-b">
+                <div>
+                  <span className="block text-xs font-semibold text-gray-500">
+                    University
+                  </span>
+                  <span>{viewingCandidate.university || "Not provided"}</span>
+                </div>
+                <div>
+                  <span className="block text-xs font-semibold text-gray-500">
+                    Graduation Year
+                  </span>
+                  <span>{viewingGradYear || "Not provided"}</span>
+                </div>
+                <div>
+                  <span className="block text-xs font-semibold text-gray-500">
+                    Major
+                  </span>
+                  <span>
+                    {viewingCandidate.major_other ||
+                      viewingCandidate.major ||
+                      "Not provided"}
+                  </span>
+                </div>
+                <div>
+                  <span className="block text-xs font-semibold text-gray-500">
+                    Experience Level
+                  </span>
+                  <span>
+                    {viewingCandidate.experience_level || "Not provided"}
+                  </span>
+                </div>
+                <div>
+                  <span className="block text-xs font-semibold text-gray-500">
+                    Current / Past Company
+                  </span>
+                  <span>{viewingCandidate.company || "Not provided"}</span>
+                </div>
+                <div>
+                  <span className="block text-xs font-semibold text-gray-500">
+                    Location
+                  </span>
+                  <span>
+                    {[
+                      viewingCandidate.city,
+                      viewingCandidate.state,
+                      viewingCandidate.country,
+                    ]
+                      .filter(Boolean)
+                      .join(", ") || "Not provided"}
+                  </span>
+                </div>
+              </div>
+
+              <div className="space-y-4 text-sm text-gray-800">
+                <div>
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-gray-500">
+                    Skills
+                  </h3>
+                  <p className="mt-1 whitespace-pre-line text-gray-700">
+                    {viewingSkillsText || "Not provided"}
+                  </p>
+                </div>
+
+                <div>
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-gray-500">
+                    Courses Completed
+                  </h3>
+                  <p className="mt-1 whitespace-pre-line text-gray-700">
+                    {viewingCandidate.courses_completed &&
+                    viewingCandidate.courses_completed.trim() !== ""
+                      ? viewingCandidate.courses_completed
+                      : "Not provided"}
+                  </p>
+                </div>
+
+                <div>
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-gray-500">
+                    Projects Completed
+                  </h3>
+                  <p className="mt-1 whitespace-pre-line text-gray-700">
+                    {viewingCandidate.projects_completed &&
+                    viewingCandidate.projects_completed.trim() !== ""
+                      ? viewingCandidate.projects_completed
+                      : "Not provided"}
+                  </p>
+                </div>
+
+                <div>
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-gray-500">
+                    Volunteering Work
+                  </h3>
+                  <p className="mt-1 whitespace-pre-line text-gray-700">
+                    {viewingCandidate.volunteering_work &&
+                    viewingCandidate.volunteering_work.trim() !== ""
+                      ? viewingCandidate.volunteering_work
+                      : "Not provided"}
+                  </p>
+                </div>
+
+                {viewingCandidate.resume_url && (
+                  <div>
+                    <h3 className="text-xs font-bold uppercase tracking-wider text-gray-500">
+                      Resume
+                    </h3>
+                    <a
+                      href={viewingCandidate.resume_url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-block mt-1 text-blue-600 hover:underline font-medium"
+                    >
+                      View / Download Resume
+                    </a>
+                  </div>
+                )}
+              </div>
+
+              <div className="mt-6 pt-4 border-t flex justify-end gap-3">
+                {getCandidateUserId(viewingCandidate) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const targetId = getCandidateUserId(viewingCandidate);
+                      setViewingCandidate(null);
+                      if (targetId) setChatWithUserId(targetId);
+                    }}
+                    className="bg-green-600 text-white px-4 py-2 rounded hover:bg-green-700 text-sm font-medium"
+                  >
+                    Send Message
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setViewingCandidate(null)}
+                  className="border border-gray-300 text-gray-700 px-4 py-2 rounded hover:bg-gray-100 text-sm font-medium"
+                >
+                  Close
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Chat Modal (matches MembersDirectory) */}
+        {chatWithUserId && (
+          <div
+            className="fixed inset-0 bg-black bg-opacity-50 flex justify-center items-center z-50 p-4"
+            onClick={() => setChatWithUserId(null)}
+          >
+            <div
+              className="bg-white p-6 rounded shadow-lg w-11/12 max-w-3xl max-h-[80vh] overflow-auto relative"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <button
+                type="button"
+                onClick={() => setChatWithUserId(null)}
+                className="absolute top-2 right-2 text-gray-500 hover:text-gray-700 text-2xl font-bold"
+                aria-label="Close chat"
+              >
+                &times;
+              </button>
+              <ChatWindow otherUserId={chatWithUserId} />
+            </div>
+          </div>
+        )}
       </div>
     </>
   );
