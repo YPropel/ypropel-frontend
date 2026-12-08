@@ -68,6 +68,138 @@ const US_STATE_TO_ABBR: Record<string, string> = {
   wyoming: "WY",
 };
 
+const CATEGORY_KEYWORD_GROUPS: { target: string; keywords: string[] }[] = [
+  {
+    target: "Engineering",
+    keywords: [
+      "software-engineer",
+      "software engineering",
+      "software engineer",
+      "engineer",
+      "developer",
+      "frontend",
+      "front-end",
+      "backend",
+      "back-end",
+      "full-stack",
+      "fullstack",
+      "devops",
+      "cloud",
+      "qa",
+      "quality assurance",
+      "machine learning",
+      "artificial intelligence",
+      "ai",
+      "network",
+      "systems",
+      "cybersecurity",
+      "security engineer",
+    ],
+  },
+  {
+    target: "Data Science",
+    keywords: [
+      "data-science",
+      "data science",
+      "data scientist",
+      "data-analyst",
+      "data analyst",
+      "analytics",
+      "business intelligence",
+      "bi",
+    ],
+  },
+  {
+    target: "Product Management",
+    keywords: [
+      "product-manager",
+      "product-management",
+      "product manager",
+      "product management",
+      "product owner",
+      "associate product",
+      "apm",
+    ],
+  },
+  {
+    target: "Design",
+    keywords: [
+      "product-design",
+      "product design",
+      "design",
+      "designer",
+      "ux",
+      "ui",
+      "graphic",
+      "visual design",
+    ],
+  },
+  {
+    target: "Marketing",
+    keywords: [
+      "marketing",
+      "growth",
+      "brand",
+      "social media",
+      "content",
+      "copywriter",
+      "communications",
+      "public relations",
+    ],
+  },
+  {
+    target: "Finance",
+    keywords: [
+      "finance",
+      "financial",
+      "accounting",
+      "accountant",
+      "investment",
+      "economics",
+      "economic",
+      "audit",
+      "tax",
+      "controller",
+    ],
+  },
+  {
+    target: "Operations",
+    keywords: [
+      "operations",
+      "strategy",
+      "project manager",
+      "program manager",
+      "logistics",
+      "supply chain",
+      "procurement",
+      "consulting",
+      "analyst",
+    ],
+  },
+  {
+    target: "Sales",
+    keywords: [
+      "sales",
+      "business development",
+      "account executive",
+      "account manager",
+      "client solutions",
+      "customer success",
+    ],
+  },
+  {
+    target: "Human Resources",
+    keywords: [
+      "human resources",
+      "people",
+      "talent",
+      "recruiting",
+      "recruiter",
+      "hr",
+    ],
+  },
+];
+
 function normalizeStateAbbr(rawState: string): string {
   const cleaned = (rawState || "").trim();
   if (!cleaned) return "";
@@ -75,19 +207,18 @@ function normalizeStateAbbr(rawState: string): string {
   return US_STATE_TO_ABBR[cleaned.toLowerCase()] || "";
 }
 
-function classifyJobType(rawJobType: string, title: string, description: string): "internship" | "entry_level" {
+function classifyJobType(
+  rawJobType: string,
+  title: string,
+  description: string
+): "internship" | "entry_level" {
   const titleAndType = `${rawJobType || ""} ${title || ""}`.toLowerCase();
   const fullText = `${titleAndType} ${(description || "").slice(0, 1200)}`.toLowerCase();
 
-  // Check internship keywords first
-  if (
-    /\bintern(ship|s)?\b/.test(titleAndType) ||
-    /\bco-?op\b/.test(titleAndType)
-  ) {
+  if (/\bintern(ship|s)?\b/.test(titleAndType) || /\bco-?op\b/.test(titleAndType)) {
     return "internship";
   }
 
-  // Check early-career / entry-level keywords
   if (
     /\b(early[- ]career|entry[- ]level|new[- ]grad(uate)?|graduate program|launch graduate|associate)\b/.test(
       fullText
@@ -96,7 +227,6 @@ function classifyJobType(rawJobType: string, title: string, description: string)
     return "entry_level";
   }
 
-  // Fallback check on description for internship if title didn't specify
   if (/\binternship\b/.test(fullText)) {
     return "internship";
   }
@@ -113,7 +243,6 @@ function extractCityStateFallback(
   let city = (rawCity || "").trim();
   let state = normalizeStateAbbr(rawState);
 
-  // If city came back like "San Francisco, CA", split it
   if (city.includes(",")) {
     const parts = city.split(",").map((p) => p.trim());
     city = parts[0] || "";
@@ -122,7 +251,6 @@ function extractCityStateFallback(
     }
   }
 
-  // If still missing city/state, scan title + top of description for "City, ST"
   if (!city || !state) {
     const haystack = `${title}\n${(description || "").slice(0, 800)}`;
     const match = haystack.match(/\b([A-Z][a-zA-Z]+(?:\s[A-Z][a-zA-Z]+)*),\s*([A-Z]{2})\b/);
@@ -133,6 +261,73 @@ function extractCityStateFallback(
   }
 
   return { city, state };
+}
+
+function resolveBestCategory(
+  availableCategories: Category[],
+  extractedCategory: string,
+  sourceUrl: string,
+  title: string,
+  description: string
+): string {
+  if (!availableCategories.length) return extractedCategory || "";
+
+  const findMatchingDbCategory = (candidate: string): string | null => {
+    const clean = candidate.trim().toLowerCase();
+    if (!clean) return null;
+
+    // 1. Exact match against DB category name or pillar_slug
+    const exact = availableCategories.find(
+      (c) =>
+        c.name.trim().toLowerCase() === clean ||
+        (c.pillar_slug && c.pillar_slug.trim().toLowerCase() === clean)
+    );
+    if (exact) return exact.name;
+
+    // 2. Partial match
+    const partial = availableCategories.find(
+      (c) =>
+        c.name.toLowerCase().includes(clean) ||
+        clean.includes(c.name.toLowerCase()) ||
+        (c.pillar_slug && clean.includes(c.pillar_slug.toLowerCase()))
+    );
+    if (partial) return partial.name;
+
+    return null;
+  };
+
+  // Priority 1: Backend-extracted category
+  const directMatch = findMatchingDbCategory(extractedCategory || "");
+  if (directMatch) return directMatch;
+
+  // Priority 2: URL path/slugs/query hints
+  let urlText = "";
+  try {
+    const u = new URL(sourceUrl);
+    urlText = `${decodeURIComponent(u.pathname)} ${decodeURIComponent(u.search)}`
+      .replace(/[-_/]+/g, " ")
+      .toLowerCase();
+  } catch {
+    urlText = (sourceUrl || "").replace(/[-_/]+/g, " ").toLowerCase();
+  }
+
+  for (const group of CATEGORY_KEYWORD_GROUPS) {
+    if (group.keywords.some((kw) => urlText.includes(kw.replace(/-/g, " ")))) {
+      const matched = findMatchingDbCategory(group.target);
+      if (matched) return matched;
+    }
+  }
+
+  // Priority 3: Title + opening description keywords
+  const textSignal = `${title || ""} ${(description || "").slice(0, 800)}`.toLowerCase();
+  for (const group of CATEGORY_KEYWORD_GROUPS) {
+    if (group.keywords.some((kw) => textSignal.includes(kw.replace(/-/g, " ")))) {
+      const matched = findMatchingDbCategory(group.target);
+      if (matched) return matched;
+    }
+  }
+
+  return extractedCategory || "";
 }
 
 export default function AdminImportJobFromUrl() {
@@ -147,7 +342,6 @@ export default function AdminImportJobFromUrl() {
   const [states, setStates] = useState<{ name: string; abbreviation: string }[]>([]);
   const [cities, setCities] = useState<string[]>([]);
 
-  // Holds extracted city while /us-cities loads for the selected state
   const pendingCityRef = useRef<string>("");
 
   const token = typeof window !== "undefined" ? localStorage.getItem("token") : null;
@@ -248,7 +442,6 @@ export default function AdminImportJobFromUrl() {
             setCities(list);
             setFormData((prev) => ({ ...prev, city: exactMatch }));
           } else {
-            // Keep extracted city selectable even if not in default list
             setCities([targetCity, ...list]);
             setFormData((prev) => ({ ...prev, city: targetCity }));
           }
@@ -268,7 +461,8 @@ export default function AdminImportJobFromUrl() {
 
   async function handleExtract(e: React.FormEvent) {
     e.preventDefault();
-    if (!importUrl.trim()) {
+    const trimmedUrl = importUrl.trim();
+    if (!trimmedUrl) {
       alert("Please paste a job URL first.");
       return;
     }
@@ -282,7 +476,7 @@ export default function AdminImportJobFromUrl() {
           "Content-Type": "application/json",
           Authorization: `Bearer ${token}`,
         },
-        body: JSON.stringify({ url: importUrl.trim() }),
+        body: JSON.stringify({ url: trimmedUrl }),
       });
 
       const data = await res.json();
@@ -297,7 +491,6 @@ export default function AdminImportJobFromUrl() {
         data.description || ""
       );
 
-      // Default to USA if a US state was detected or country was empty/US
       let resolvedCountry = (data.country || "").trim();
       if (
         state ||
@@ -318,19 +511,27 @@ export default function AdminImportJobFromUrl() {
         data.description || ""
       );
 
+      const matchedCategory = resolveBestCategory(
+        categories,
+        data.category || "",
+        data.apply_url || trimmedUrl,
+        data.title || "",
+        data.description || ""
+      );
+
       pendingCityRef.current = city;
 
       setFormData({
         title: data.title || "",
         company: data.company || "",
-        category: data.category || "",
+        category: matchedCategory,
         job_type: detectedJobType,
         location: data.location || "",
         country: resolvedCountry,
         state,
         city,
         salary: data.salary || "",
-        apply_url: data.apply_url || importUrl.trim(),
+        apply_url: data.apply_url || trimmedUrl,
         requirements: data.requirements || "",
         description: data.description || "",
         expires_at: data.expires_at || "",
@@ -461,7 +662,7 @@ export default function AdminImportJobFromUrl() {
           </button>
         </div>
         <p className="text-xs text-gray-600">
-          Automatically detects Internship vs. Entry Level, State, City, and JobPosting metadata.
+          Automatically matches Category from URL/role, detects Internship vs. Entry Level, and fills State &amp; City.
         </p>
       </form>
 
