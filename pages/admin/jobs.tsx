@@ -50,15 +50,15 @@ export default function AdminJobsPage() {
   const [categories, setCategories] = useState<Category[]>([]);
   const [pillars, setPillars] = useState<Pillar[]>([]);
   const [newCategoryName, setNewCategoryName] = useState("");
-  const [newCategoryPillar, setNewCategoryPillar] = useState("general-other");
+  const [newCategoryPillar, setNewCategoryPillar] = useState("");
   const [refreshFlag, setRefreshFlag] = useState(false);
   const [showDeleteList, setShowDeleteList] = useState(false);
 
   const [countries, setCountries] = useState<string[]>([]);
   const [states, setStates] = useState<{ name: string; abbreviation: string }[]>([]);
   const [cities, setCities] = useState<string[]>([]);
-
   const token = typeof window !== "undefined" ? localStorage.getItem("token") : null;
+  
 
   const [formData, setFormData] = useState<Partial<Job>>({
     title: "",
@@ -415,65 +415,62 @@ export default function AdminJobsPage() {
           </select>
 
           {/* Add new category + select pillar */}
-          <div className="mt-4 flex flex-wrap gap-2 items-center">
-            <input
-              type="text"
-              value={newCategoryName}
-              onChange={(e) => setNewCategoryName(e.target.value)}
-              placeholder="New category name"
-              className="border rounded px-3 py-1 flex-grow min-w-[180px]"
-            />
+<div className="mt-4 flex flex-wrap gap-2 items-center">
+  <input
+    type="text"
+    value={newCategoryName}
+    onChange={(e) => setNewCategoryName(e.target.value)}
+    placeholder="New category name"
+    className="border rounded px-3 py-1 flex-grow min-w-[180px]"
+  />
 
-            <select
-              value={newCategoryPillar}
-              onChange={(e) => setNewCategoryPillar(e.target.value)}
-              className="border rounded px-3 py-1 bg-white"
-              aria-label="Select Pillar for New Category"
-            >
-              {pillars.length > 0 ? (
-                pillars.map((p) => (
-                  <option key={p.slug} value={p.slug}>
-                    {p.label}
-                  </option>
-                ))
-              ) : (
-                <option value="general-other">General &amp; Multi-Discipline Roles</option>
-              )}
-            </select>
+  <select
+    value={newCategoryPillar}
+    onChange={(e) => setNewCategoryPillar(e.target.value)}
+    className="border rounded px-3 py-1 bg-white"
+    aria-label="Select Pillar for New Category"
+  >
+    <option value="">Select Pillar *</option>
+    {pillars.map((p) => (
+      <option key={p.slug} value={p.slug}>
+        {p.label}
+      </option>
+    ))}
+  </select>
 
-            <button
-              type="button"
-              onClick={async () => {
-                if (!newCategoryName.trim()) return alert("Category name required");
-                try {
-                  const res = await apiFetch("/admin/job-categories", {
-                    method: "POST",
-                    headers: {
-                      "Content-Type": "application/json",
-                      Authorization: `Bearer ${token}`,
-                    },
-                    body: JSON.stringify({
-                      name: newCategoryName.trim(),
-                      pillar_slug: newCategoryPillar || "general-other",
-                    }),
-                  });
-                  if (!res.ok) {
-                    const data = await res.json();
-                    throw new Error(data.error || "Failed to add category");
-                  }
-                  setNewCategoryName("");
-                  setNewCategoryPillar("general-other");
-                  setRefreshFlag((f) => !f);
-                } catch (err: any) {
-                  alert(err.message);
-                }
-              }}
-              className="bg-green-600 text-white px-3 py-1 rounded hover:bg-green-700"
-            >
-              Add
-            </button>
-          </div>
-        </div>
+  <button
+    type="button"
+    onClick={async () => {
+      if (!newCategoryName.trim()) return alert("Category name is required");
+      if (!newCategoryPillar) return alert("Please select a pillar for this category");
+      try {
+        const res = await apiFetch("/admin/job-categories", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({
+            name: newCategoryName.trim(),
+            pillar_slug: newCategoryPillar,
+          }),
+        });
+        if (!res.ok) {
+          const data = await res.json();
+          throw new Error(data.error || "Failed to add category");
+        }
+        setNewCategoryName("");
+        setNewCategoryPillar("");
+        setRefreshFlag((f) => !f);
+      } catch (err: any) {
+        alert(err.message);
+      }
+    }}
+    className="bg-green-600 text-white px-3 py-1 rounded hover:bg-green-700"
+  >
+    Add
+  </button>
+</div>
 
         {/* Toggle Delete List Button */}
         <button
