@@ -393,6 +393,10 @@ export default function CompanyPoolsPage() {
     ? formatGraduationYear(viewingCandidate.graduation_year)
     : null;
 
+  const manageJobsHref = company?.id
+    ? `/company-jobs?companyId=${company.id}`
+    : "/company-jobs";
+
   return (
     <>
       <Head>
@@ -422,19 +426,25 @@ export default function CompanyPoolsPage() {
 
             <div className="flex flex-wrap items-center gap-3">
               <Link
+                href={manageJobsHref}
+                className="rounded-lg bg-blue-900 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-950 transition"
+              >
+                Manage Posted Jobs
+              </Link>
+              <Link
                 href={
                   selectedPillar === "all"
                     ? "/pipeline"
                     : `/pipeline?pool=${selectedPillar}`
                 }
-                className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700"
+                className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700 transition"
               >
                 + Browse More Candidates
               </Link>
               {company?.id && (
                 <Link
                   href={`/company/${company.id}`}
-                  className="rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50"
+                  className="rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50 transition"
                 >
                   Company Profile
                 </Link>
