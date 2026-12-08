@@ -25,6 +25,12 @@ type Category = {
   pillar_slug?: string | null;
 };
 
+type Pillar = {
+  slug: string;
+  label: string;
+  short_label?: string;
+};
+
 const JOB_TYPES = [
   { label: "Internship", value: "internship" },
   { label: "Entry Level", value: "entry_level" },
@@ -35,14 +41,16 @@ export default function AdminJobsPage() {
   // Admin auth state
   const [isAuthorized, setIsAuthorized] = useState<boolean | null>(null);
 
-  // Your original states below
+  // Page states
   const [jobs, setJobs] = useState<Job[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [selectedJob, setSelectedJob] = useState<Job | undefined>(undefined);
 
   const [categories, setCategories] = useState<Category[]>([]);
+  const [pillars, setPillars] = useState<Pillar[]>([]);
   const [newCategoryName, setNewCategoryName] = useState("");
+  const [newCategoryPillar, setNewCategoryPillar] = useState("general-other");
   const [refreshFlag, setRefreshFlag] = useState(false);
   const [showDeleteList, setShowDeleteList] = useState(false);
 
@@ -147,6 +155,25 @@ export default function AdminJobsPage() {
         setError(err.message || "Failed to load categories");
       });
   }, [token, refreshFlag, isAuthorized]);
+
+  // Fetch pipeline pillars for new category dropdown
+  useEffect(() => {
+    if (!isAuthorized || !token) return;
+
+    apiFetch("/pipeline-pillars", {
+      headers: { Authorization: `Bearer ${token}` },
+    })
+      .then((res) => (res.ok ? res.json() : []))
+      .then((data) => {
+        const list = Array.isArray(data)
+          ? data
+          : Array.isArray(data?.pillars)
+          ? data.pillars
+          : [];
+        setPillars(list);
+      })
+      .catch((err) => console.error("Pillar fetch error:", err));
+  }, [token, isAuthorized]);
 
   // Fetch countries once
   useEffect(() => {
@@ -387,15 +414,33 @@ export default function AdminJobsPage() {
             ))}
           </select>
 
-          {/* Add new category */}
-          <div className="mt-4 flex gap-2 items-center">
+          {/* Add new category + select pillar */}
+          <div className="mt-4 flex flex-wrap gap-2 items-center">
             <input
               type="text"
               value={newCategoryName}
               onChange={(e) => setNewCategoryName(e.target.value)}
-              placeholder="New category name - add new category to jobs category list if needed"
-              className="border rounded px-3 py-1 flex-grow"
+              placeholder="New category name"
+              className="border rounded px-3 py-1 flex-grow min-w-[180px]"
             />
+
+            <select
+              value={newCategoryPillar}
+              onChange={(e) => setNewCategoryPillar(e.target.value)}
+              className="border rounded px-3 py-1 bg-white"
+              aria-label="Select Pillar for New Category"
+            >
+              {pillars.length > 0 ? (
+                pillars.map((p) => (
+                  <option key={p.slug} value={p.slug}>
+                    {p.label}
+                  </option>
+                ))
+              ) : (
+                <option value="general-other">General &amp; Multi-Discipline Roles</option>
+              )}
+            </select>
+
             <button
               type="button"
               onClick={async () => {
@@ -409,7 +454,7 @@ export default function AdminJobsPage() {
                     },
                     body: JSON.stringify({
                       name: newCategoryName.trim(),
-                      pillar_slug: "general-other",
+                      pillar_slug: newCategoryPillar || "general-other",
                     }),
                   });
                   if (!res.ok) {
@@ -417,6 +462,7 @@ export default function AdminJobsPage() {
                     throw new Error(data.error || "Failed to add category");
                   }
                   setNewCategoryName("");
+                  setNewCategoryPillar("general-other");
                   setRefreshFlag((f) => !f);
                 } catch (err: any) {
                   alert(err.message);
