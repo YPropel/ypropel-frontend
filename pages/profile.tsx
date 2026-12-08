@@ -561,29 +561,30 @@ function EditMemberForm({
         </div>
 
         {/* Target Pipeline Roles Multi-Select (sourced from /pipeline-pillars) */}
-        <div className="mb-4">
-          <label className="block mb-1 font-semibold">
-            Target Pipeline Roles:
-          </label>
-          <p className="text-xs text-gray-600 mb-2">
-            Choose one or more pipeline tracks you want partner employers to discover you in.
-          </p>
+<div className="mb-4">
+  <label className="block mb-1 font-semibold">
+    Target Roles for Employer Matching
+  </label>
+  <p className="text-xs text-gray-600 mb-2">
+    Choose one or more roles or career areas you&apos;re interested in so partner employers can
+    match you to open pipelines.
+  </p>
 
-          <select
-            value=""
-            onChange={handleRoleSelect}
-            className="w-full p-2 border rounded"
-          >
-            <option value="">-- Select Pipeline Pillar to Add --</option>
-            {pipelinePillars
-              .filter((pillar) => !selectedRoles.includes(pillar.label))
-              .map((pillar) => (
-                <option key={pillar.slug} value={pillar.label}>
-                  {pillar.label}
-                </option>
-              ))}
-            <option value="other">Other (Specify)</option>
-          </select>
+  <select
+    value=""
+    onChange={handleRoleSelect}
+    className="w-full p-2 border rounded"
+  >
+    <option value="">-- Select a Target Role --</option>
+    {pipelinePillars
+      .filter((pillar) => !selectedRoles.includes(pillar.label))
+      .map((pillar) => (
+        <option key={pillar.slug} value={pillar.label}>
+          {pillar.label}
+        </option>
+      ))}
+    <option value="other">Other (Specify)</option>
+  </select>
 
           {selectedRoles.length > 0 && (
             <div className="flex flex-wrap gap-2 mt-2">
