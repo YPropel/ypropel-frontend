@@ -41,7 +41,11 @@ function getPreviewDescription(text?: string, maxLength = 300) {
 
 export default function JobsPage() {
   const router = useRouter();
-  const { type } = router.query;
+
+  const currentType =
+    typeof router.query.type === "string" && router.query.type
+      ? router.query.type
+      : "internship";
 
   // Filters state
   const [country, setCountry] = useState<string>("");
@@ -63,7 +67,7 @@ export default function JobsPage() {
   const [isGuest, setIsGuest] = useState(false);
 
   // Compute other job types for links (exclude current)
-  const otherJobTypes = JOB_TYPES.filter((jt) => jt.value !== type);
+  const otherJobTypes = JOB_TYPES.filter((jt) => jt.value !== currentType);
 
   useEffect(() => {
     if (typeof window !== "undefined") {
@@ -71,7 +75,7 @@ export default function JobsPage() {
     }
   }, []);
 
-  // 🔹 Helper: record interest when signed-in user applies from the list
+  // Helper: record interest when signed-in user applies from the list
   const recordInterest = async (jobId: number) => {
     if (typeof window === "undefined") return;
     const token = localStorage.getItem("token");
@@ -164,9 +168,14 @@ export default function JobsPage() {
     fetchCities();
   }, [state]);
 
-  // Fetch jobs whenever filters or type change
+  // Fetch jobs whenever filters or type change (wait until router.isReady)
   useEffect(() => {
-    const activeType = type ? type.toString() : "internship";
+    if (!router.isReady) return;
+
+    const activeType =
+      typeof router.query.type === "string" && router.query.type
+        ? router.query.type
+        : "internship";
 
     setLoading(true);
     setError(null);
@@ -193,7 +202,7 @@ export default function JobsPage() {
         setError(err.message);
         setLoading(false);
       });
-  }, [type, country, state, city, category, location]);
+  }, [router.isReady, router.query.type, country, state, city, category, location]);
 
   const titleCase = (str: string) => {
     if (str === "internship") return "Internships";
@@ -202,10 +211,8 @@ export default function JobsPage() {
     return str.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
   };
 
-  if (loading) return <p className="p-4">Loading jobs...</p>;
+  if (!router.isReady || loading) return <p className="p-4">Loading jobs...</p>;
   if (error) return <p className="p-4 text-red-600">Error: {error}</p>;
-
-  const currentType = type ? type.toString() : "internship";
 
   return (
     <div className="max-w-5xl mx-auto p-6">
