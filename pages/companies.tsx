@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/router";
 import { apiFetch } from "../apiClient";
 
@@ -11,6 +11,8 @@ type Company = {
   logo_url: string;
   user_id?: number;
   owner_id?: number;
+  created_by?: number;
+  owner_user_id?: number;
 };
 
 function getUserIdFromToken(): number | null {
@@ -73,7 +75,7 @@ const CompaniesPage = () => {
           }
         }
       } catch {
-        // Fallback to user_id / owner_id comparison on company objects
+        // Fallback to owner ID fields on company records
       }
     };
 
@@ -85,7 +87,11 @@ const CompaniesPage = () => {
     if (ownedCompanyId !== null && Number(company.id) === ownedCompanyId) {
       return true;
     }
-    const ownerField = company.user_id ?? company.owner_id;
+    const ownerField =
+      company.user_id ??
+      company.owner_id ??
+      company.created_by ??
+      company.owner_user_id;
     if (
       currentUserId !== null &&
       ownerField !== undefined &&
@@ -96,52 +102,69 @@ const CompaniesPage = () => {
     return false;
   };
 
+  const sortedCompanies = useMemo(() => {
+    return [...companies].sort((a, b) => {
+      const aOwn = isOwnCompany(a) ? 0 : 1;
+      const bOwn = isOwnCompany(b) ? 0 : 1;
+      return aOwn - bOwn;
+    });
+  }, [companies, ownedCompanyId, currentUserId]);
+
   return (
     <div className="container mx-auto p-6">
       <h1 className="text-3xl font-bold mb-6">All Companies</h1>
       {error && <p className="text-red-500">{error}</p>}
 
       <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
-        {companies.map((company) => (
-          <div key={company.id} className="border p-4 rounded shadow-sm">
-            {company.logo_url && (
-              <img
-                src={company.logo_url}
-                alt={company.name}
-                className="h-20 mb-2 object-contain"
-              />
-            )}
-            <h2 className="text-xl font-semibold">{company.name}</h2>
-            <p>
-              <strong>Industry:</strong> {company.industry}
-            </p>
-            <p>
-              <strong>Location:</strong> {company.location}
-            </p>
+        {sortedCompanies.map((company) => {
+          const own = isOwnCompany(company);
 
-            <div className="mt-4 flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={() => router.push(`/company/${company.id}`)}
-                className="px-4 py-2 bg-blue-500 text-white rounded hover:bg-blue-600"
-              >
-                View Profile
-              </button>
+          return (
+            <div
+              key={company.id}
+              className={`border p-4 rounded shadow-sm ${
+                own ? "border-indigo-500 ring-1 ring-indigo-200" : ""
+              }`}
+            >
+              {company.logo_url && (
+                <img
+                  src={company.logo_url}
+                  alt={company.name}
+                  className="h-20 mb-2 object-contain"
+                />
+              )}
+              <h2 className="text-xl font-semibold">{company.name}</h2>
+              <p>
+                <strong>Industry:</strong> {company.industry}
+              </p>
+              <p>
+                <strong>Location:</strong> {company.location}
+              </p>
 
-              {isOwnCompany(company) && (
+              <div className="mt-4 flex flex-wrap items-center gap-2">
                 <button
                   type="button"
-                  onClick={() =>
-                    router.push(`/company-pools?companyId=${company.id}`)
-                  }
-                  className="px-4 py-2 bg-indigo-600 text-white rounded hover:bg-indigo-700"
+                  onClick={() => router.push(`/company/${company.id}`)}
+                  className="px-4 py-2 bg-blue-500 text-white rounded hover:bg-blue-600"
                 >
-                  Create\Manage Open Roles Pipeline
+                  View Profile
                 </button>
-              )}
+
+                {own && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      router.push(`/company-pools?companyId=${company.id}`)
+                    }
+                    className="px-4 py-2 bg-indigo-600 text-white rounded hover:bg-indigo-700"
+                  >
+                    Open Role Pipeline
+                  </button>
+                )}
+              </div>
             </div>
-          </div>
-        ))}
+          );
+        })}
       </div>
     </div>
   );
