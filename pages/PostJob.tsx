@@ -35,21 +35,20 @@ const PostJob = () => {
   const [error, setError] = useState<string | null>(null);
   const [jobs, setJobs] = useState<any[]>([]);
 
+  const [categories, setCategories] = useState<string[]>([]);
   const [countries, setCountries] = useState<Country[]>([]);
   const [states, setStates] = useState<State[]>([]);
   const [cities, setCities] = useState<City[]>([]);
 
   // pick companyId from URL first, then localStorage
   useEffect(() => {
-    // URL query (e.g. /PostJob?companyId=123)
     const qId = router.query.companyId;
     if (typeof qId === "string" && qId.trim()) {
       setCompanyId(qId);
-      localStorage.setItem("companyId", qId); // keep it handy for later
+      localStorage.setItem("companyId", qId);
       return;
     }
 
-    // fallback to localStorage
     const storedCompanyId = localStorage.getItem("companyId");
     if (storedCompanyId) {
       setCompanyId(storedCompanyId);
@@ -65,6 +64,26 @@ const PostJob = () => {
       router.push("/subscription");
     }
   }, [planType, router]);
+
+  // Fetch job categories for dropdown
+  useEffect(() => {
+    async function fetchCategories() {
+      try {
+        const res = await apiFetch("/job-categories");
+        if (!res.ok) throw new Error("Failed to fetch categories");
+        const data = await res.json();
+        setCategories(
+          Array.isArray(data)
+            ? data.map((cat: { name: string }) => cat.name).filter(Boolean)
+            : []
+        );
+      } catch (err) {
+        console.error("Failed to load job categories:", err);
+        setCategories([]);
+      }
+    }
+    fetchCategories();
+  }, []);
 
   // Fetch jobs for the company
   useEffect(() => {
@@ -105,7 +124,9 @@ const PostJob = () => {
       .then((res) => res.json())
       .then((data) => {
         if (Array.isArray(data)) {
-          setCountries(data.map((c: any) => ({ name: typeof c === "string" ? c : c?.name })));
+          setCountries(
+            data.map((c: any) => ({ name: typeof c === "string" ? c : c?.name }))
+          );
         }
       })
       .catch(() => setError("Failed to load countries."));
@@ -144,138 +165,132 @@ const PostJob = () => {
   }, [state, country]);
 
   const handleSubmit = async (e: React.FormEvent) => {
-  e.preventDefault();
-  setError(null);
+    e.preventDefault();
+    setError(null);
 
-  const token = localStorage.getItem("token");
-  if (!token) {
-    setError("User is not logged in.");
-    return;
-  }
+    const token = localStorage.getItem("token");
+    if (!token) {
+      setError("User is not logged in.");
+      return;
+    }
 
-  if (
-    !title ||
-    !description ||
-    !category ||
-    !location ||
-    !country ||
-    !state ||
-    !city ||
-    !applyUrl ||
-    !jobType ||
-    !planType
-  ) {
-    setError("All required fields must be filled.");
-    return;
-  }
+    if (
+      !title ||
+      !description ||
+      !category ||
+      !location ||
+      !country ||
+      !state ||
+      !city ||
+      !applyUrl ||
+      !jobType ||
+      !planType
+    ) {
+      setError("All required fields must be filled.");
+      return;
+    }
 
-  // subscription plan handled earlier by redirect effect, but keep guard
-  if (planType === "subscription") {
-    router.push("/subscription");
-    return;
-  }
+    if (planType === "subscription") {
+      router.push("/subscription");
+      return;
+    }
 
-  const jobData = {
-    title,
-    description,
-    category,
-    location, // already one of Remote/Onsite/Hybrid
-    requirements,
-    applyUrl,
-    salary,
-    jobType,
-    country,
-    state,
-    city,
-    planType,
-  };
+    const jobData = {
+      title,
+      description,
+      category,
+      location,
+      requirements,
+      applyUrl,
+      salary,
+      jobType,
+      country,
+      state,
+      city,
+      planType,
+    };
 
-  // ✅ Pay per post: go to Stripe checkout, DON'T expect job back
-  if (planType === "pay_per_post") {
+    // Pay per post: go to Stripe checkout, DON'T expect job back
+    if (planType === "pay_per_post") {
+      try {
+        sessionStorage.setItem("pendingJobPost", JSON.stringify(jobData));
+
+        const response = await apiFetch("/payment/create-checkout-session", {
+          method: "POST",
+          headers: { Authorization: `Bearer ${token}` },
+        });
+
+        if (response.ok) {
+          const { url } = await response.json();
+          if (url) {
+            window.location.href = url;
+            return;
+          } else {
+            setError("Failed to start payment session.");
+          }
+        } else {
+          const errorData = await response.json();
+          setError(errorData.error || "Failed to start pay-per-post checkout.");
+        }
+      } catch {
+        setError("Something went wrong. Please try again later.");
+      }
+
+      return;
+    }
+
+    // Free post
     try {
-      // Store job data temporarily so you can use it after payment success
-      sessionStorage.setItem("pendingJobPost", JSON.stringify(jobData));
-
-      const response = await apiFetch("/payment/create-checkout-session", {
+      const response = await apiFetch("/companies/post-job", {
         method: "POST",
-        headers: { Authorization: `Bearer ${token}` },
+        body: JSON.stringify(jobData),
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
       });
 
       if (response.ok) {
-        const { url } = await response.json();
-        if (url) {
-          // Redirect to Stripe checkout
-          window.location.href = url;
-          return;
-        } else {
-          setError("Failed to start payment session.");
+        const responseData = await response.json();
+
+        const cid = String(responseData.companyId || companyId || "");
+        if (cid) {
+          setCompanyId(cid);
+          localStorage.setItem("companyId", cid);
+
+          const refreshed = await apiFetch(`/companies/${cid}/jobs`, {
+            method: "GET",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${token}`,
+            },
+          });
+          if (refreshed.ok) {
+            const updated = await refreshed.json();
+            setJobs(Array.isArray(updated) ? updated : []);
+          }
         }
+
+        setTitle("");
+        setDescription("");
+        setCategory("");
+        setLocation("Remote");
+        setRequirements("");
+        setApplyUrl("");
+        setSalary("");
+        setJobType("entry_level");
+        setCountry("");
+        setState("");
+        setCity("");
+        setPlanType("");
       } else {
         const errorData = await response.json();
-        setError(errorData.error || "Failed to start pay-per-post checkout.");
+        setError(errorData.error || "Failed to post job");
       }
     } catch {
       setError("Something went wrong. Please try again later.");
     }
-
-    return;
-  }
-
-  // ✅ Free post
-  try {
-    const response = await apiFetch("/companies/post-job", {
-      method: "POST",
-      body: JSON.stringify(jobData),
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${token}`,
-      },
-    });
-
-    if (response.ok) {
-      const responseData = await response.json();
-
-      // Prefer companyId returned from backend if present
-      const cid = String(responseData.companyId || companyId || "");
-      if (cid) {
-        setCompanyId(cid);
-        localStorage.setItem("companyId", cid);
-
-        // refresh jobs list
-        const refreshed = await apiFetch(`/companies/${cid}/jobs`, {
-          method: "GET",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${token}`,
-          },
-        });
-        if (refreshed.ok) {
-          const updated = await refreshed.json();
-          setJobs(Array.isArray(updated) ? updated : []);
-        }
-      }
-
-      // reset form
-      setTitle("");
-      setDescription("");
-      setCategory("");
-      setLocation("Remote");
-      setRequirements("");
-      setApplyUrl("");
-      setSalary("");
-      setJobType("entry_level");
-      setCountry("");
-      setState("");
-      setCity("");
-      setPlanType("");
-    } else {
-      const errorData = await response.json();
-      setError(errorData.error || "Failed to post job");
-    }
-  } catch {
-    setError("Something went wrong. Please try again later.");
-  }
-};
+  };
 
   const handleDelete = async (jobId: string | number) => {
     const token = localStorage.getItem("token");
@@ -335,13 +350,19 @@ const PostJob = () => {
         {/* Category */}
         <div>
           <label className="block">Category</label>
-          <input
-            type="text"
-            className="w-full p-2 border border-gray-300"
+          <select
+            className="w-full p-2 border border-gray-300 bg-white"
             value={category}
             onChange={(e) => setCategory(e.target.value)}
             required
-          />
+          >
+            <option value="">Select a category</option>
+            {categories.map((cat) => (
+              <option key={cat} value={cat}>
+                {cat}
+              </option>
+            ))}
+          </select>
         </div>
 
         {/* Location */}
