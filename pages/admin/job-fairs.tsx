@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useRef } from "react";
-import { apiFetch } from "../../apiClient"; 
+import { apiFetch } from "../../apiClient";
 
 export default function AdminJobFairs() {
   const [jobFairs, setJobFairs] = useState<any[]>([]);
@@ -16,6 +16,7 @@ export default function AdminJobFairs() {
     description: "",
     website: "",
     cover_photo_url: "",
+    is_virtual: false,
     location_state: "",
     location_city: "",
     start_datetime: "",
@@ -27,12 +28,11 @@ export default function AdminJobFairs() {
     if (!token) {
       alert("❌ You must be logged in.");
       localStorage.removeItem("token");
-      window.location.href = "/admin/login"; 
+      window.location.href = "/admin/login";
       setIsAuthorized(false);
       return;
     }
     setIsAuthorized(true);
-    // Now safe to fetch data
     fetchStates();
     fetchJobFairs();
   }, []);
@@ -69,6 +69,8 @@ export default function AdminJobFairs() {
   useEffect(() => {
     if (selectedState) {
       fetchCities(selectedState);
+    } else {
+      setCities([]);
     }
   }, [selectedState]);
 
@@ -87,6 +89,24 @@ export default function AdminJobFairs() {
     }
   };
 
+  const handleVirtualToggle = (checked: boolean) => {
+    if (checked) {
+      setSelectedState("");
+      setCities([]);
+      setNewJobFair((prev) => ({
+        ...prev,
+        is_virtual: true,
+        location_state: "",
+        location_city: "",
+      }));
+    } else {
+      setNewJobFair((prev) => ({
+        ...prev,
+        is_virtual: false,
+      }));
+    }
+  };
+
   const handleAdd = async () => {
     const token = getTokenOrRedirect();
     if (!token) return;
@@ -96,20 +116,22 @@ export default function AdminJobFairs() {
       description,
       website,
       cover_photo_url,
+      is_virtual,
       location_state,
       location_city,
       start_datetime,
     } = newJobFair;
 
-    const location = `${location_state} - ${location_city}`;
+    const location = is_virtual
+      ? "Virtual"
+      : `${location_state} - ${location_city}`;
 
     if (
       !title.trim() ||
       !description.trim() ||
       !website.trim() ||
       !cover_photo_url.trim() ||
-      !location_state ||
-      !location_city ||
+      (!is_virtual && (!location_state || !location_city)) ||
       !start_datetime
     ) {
       alert("Please fill in all required fields before submitting.");
@@ -118,7 +140,7 @@ export default function AdminJobFairs() {
 
     try {
       new URL(website);
-    } catch (err) {
+    } catch {
       alert("Please enter a valid website URL (e.g. https://example.com)");
       return;
     }
@@ -156,11 +178,13 @@ export default function AdminJobFairs() {
       description: "",
       website: "",
       cover_photo_url: "",
+      is_virtual: false,
       location_state: "",
       location_city: "",
       start_datetime: "",
     });
     setSelectedState("");
+    setCities([]);
     if (fileInputRef.current) fileInputRef.current.value = "";
     fetchJobFairs();
   };
@@ -226,16 +250,35 @@ export default function AdminJobFairs() {
           className="w-full border p-2 rounded"
         />
 
+        {/* Virtual Job Fair Checkbox */}
+        <label className="flex items-center gap-2 font-medium cursor-pointer select-none">
+          <input
+            type="checkbox"
+            checked={newJobFair.is_virtual}
+            onChange={(e) => handleVirtualToggle(e.target.checked)}
+            className="h-4 w-4"
+          />
+          <span>Virtual Job Fair</span>
+        </label>
+
+        {/* State & City (optional & disabled when Virtual is checked) */}
         <div className="flex gap-2">
           <select
             value={newJobFair.location_state}
+            disabled={newJobFair.is_virtual}
             onChange={(e) => {
               setSelectedState(e.target.value);
-              setNewJobFair((prev) => ({ ...prev, location_state: e.target.value, location_city: "" }));
+              setNewJobFair((prev) => ({
+                ...prev,
+                location_state: e.target.value,
+                location_city: "",
+              }));
             }}
-            className="border p-2 rounded w-1/2"
+            className="border p-2 rounded w-1/2 disabled:bg-gray-100 disabled:text-gray-400"
           >
-            <option value="">Select State</option>
+            <option value="">
+              {newJobFair.is_virtual ? "State (Not required for Virtual)" : "Select State"}
+            </option>
             {states.map((s) => (
               <option key={s.abbreviation} value={s.abbreviation}>
                 {s.name}
@@ -244,10 +287,15 @@ export default function AdminJobFairs() {
           </select>
           <select
             value={newJobFair.location_city}
-            onChange={(e) => setNewJobFair((prev) => ({ ...prev, location_city: e.target.value }))}
-            className="border p-2 rounded w-1/2"
+            disabled={newJobFair.is_virtual || !newJobFair.location_state}
+            onChange={(e) =>
+              setNewJobFair((prev) => ({ ...prev, location_city: e.target.value }))
+            }
+            className="border p-2 rounded w-1/2 disabled:bg-gray-100 disabled:text-gray-400"
           >
-            <option value="">Select City</option>
+            <option value="">
+              {newJobFair.is_virtual ? "City (Not required for Virtual)" : "Select City"}
+            </option>
             {cities.map((c) => (
               <option key={c} value={c}>
                 {c}
