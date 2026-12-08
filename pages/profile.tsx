@@ -30,9 +30,13 @@ type Member = {
   target_role_other?: string | null;
 };
 
-type JobCategory = {
-  id: number;
-  name: string;
+type PipelinePillar = {
+  slug: string;
+  label: string;
+  short_label?: string | null;
+  description?: string | null;
+  keywords?: string[];
+  sort_order?: number;
 };
 
 type StandardMajor = {
@@ -67,8 +71,8 @@ function EditMemberForm({
   const [openToOpportunities, setOpenToOpportunities] = useState<boolean>(true);
   const [pipelineOptIn, setPipelineOptIn] = useState<boolean>(true);
 
-  // Job categories from your shared job category list + member selections
-  const [jobCategories, setJobCategories] = useState<JobCategory[]>([]);
+  // Pipeline pillars from /pipeline-pillars + member selections
+  const [pipelinePillars, setPipelinePillars] = useState<PipelinePillar[]>([]);
   const [selectedRoles, setSelectedRoles] = useState<string[]>([]);
   const [showOtherRole, setShowOtherRole] = useState<boolean>(false);
   const [otherRoleText, setOtherRoleText] = useState<string>("");
@@ -106,18 +110,18 @@ function EditMemberForm({
       .catch(console.error);
   }, []);
 
-  // Fetch job categories list used for jobs / company pipelines
+  // Fetch active pipeline pillars for target role selection
   useEffect(() => {
     const token = localStorage.getItem("token");
-    apiFetch("/job-categories", {
+    apiFetch("/pipeline-pillars", {
       headers: token ? { Authorization: `Bearer ${token}` } : {},
     })
       .then((res) => {
-        if (!res.ok) throw new Error("Failed to fetch job categories");
+        if (!res.ok) throw new Error("Failed to fetch pipeline pillars");
         return res.json();
       })
-      .then((data) => setJobCategories(Array.isArray(data) ? data : []))
-      .catch((err) => console.error("Job category fetch error:", err));
+      .then((data) => setPipelinePillars(Array.isArray(data) ? data : []))
+      .catch((err) => console.error("Pipeline pillars fetch error:", err));
   }, []);
 
   // Fetch standard majors list (handles both raw array and wrapped object responses)
@@ -556,14 +560,13 @@ function EditMemberForm({
           </div>
         </div>
 
-        {/* Job Categories / Pipeline Roles Multi-Select (from shared job categories list) */}
+        {/* Target Pipeline Roles Multi-Select (sourced from /pipeline-pillars) */}
         <div className="mb-4">
           <label className="block mb-1 font-semibold">
-            Job Categories for Pipeline Matching &amp; Alerts:
+            Target Pipeline Roles:
           </label>
           <p className="text-xs text-gray-600 mb-2">
-            Pick one or more categories from YPropel&apos;s job list so we can alert you and match
-            you into active company pipelines.
+            Choose one or more pipeline tracks you want partner employers to discover you in.
           </p>
 
           <select
@@ -571,12 +574,12 @@ function EditMemberForm({
             onChange={handleRoleSelect}
             className="w-full p-2 border rounded"
           >
-            <option value="">-- Select Job Category to Add --</option>
-            {jobCategories
-              .filter((cat) => !selectedRoles.includes(cat.name))
-              .map((cat) => (
-                <option key={cat.id} value={cat.name}>
-                  {cat.name}
+            <option value="">-- Select Pipeline Pillar to Add --</option>
+            {pipelinePillars
+              .filter((pillar) => !selectedRoles.includes(pillar.label))
+              .map((pillar) => (
+                <option key={pillar.slug} value={pillar.label}>
+                  {pillar.label}
                 </option>
               ))}
             <option value="other">Other (Specify)</option>
@@ -607,7 +610,7 @@ function EditMemberForm({
             <div className="mt-2">
               <input
                 type="text"
-                placeholder="Enter another role or category..."
+                placeholder="Enter another role or track..."
                 value={otherRoleText}
                 onChange={(e) => {
                   setOtherRoleText(e.target.value);
