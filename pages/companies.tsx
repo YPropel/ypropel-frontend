@@ -136,7 +136,7 @@ const CompaniesPage = () => {
                   }
                   className="px-4 py-2 bg-indigo-600 text-white rounded hover:bg-indigo-700"
                 >
-                  Create\Manage Roles Pipeline
+                  Create\Manage Open Roles Pipeline
                 </button>
               )}
             </div>
