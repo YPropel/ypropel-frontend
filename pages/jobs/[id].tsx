@@ -1,11 +1,10 @@
 /* pages/jobs/[id].tsx */
 /* eslint-disable @next/next/no-img-element */
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/router";
 import Link from "next/link";
 import Head from "next/head";
-import AuthGuard from "../../components/AuthGuard"; // adjust path if needed
-import { apiFetch } from "../../apiClient";         // adjust path if needed
+import { apiFetch } from "../../apiClient";
 
 type Job = {
   id: number;
@@ -23,15 +22,33 @@ type Job = {
   category?: string;
 };
 
-function JobDetailsInner() {
+function getPreviewDescription(text?: string, maxLength = 380) {
+  const clean = (text || "").trim();
+  if (!clean) return { preview: "", isTruncated: false };
+  if (clean.length <= maxLength) {
+    return { preview: clean, isTruncated: false };
+  }
+  const cut = clean.slice(0, maxLength);
+  const lastSpace = cut.lastIndexOf(" ");
+  const safeCut = lastSpace > 200 ? cut.slice(0, lastSpace) : cut;
+  return { preview: `${safeCut}...`, isTruncated: true };
+}
+
+export default function JobDetailsPage() {
   const router = useRouter();
   const { id } = router.query;
   const [job, setJob] = useState<Job | null>(null);
   const [loading, setLoading] = useState(true);
+  const [isGuest, setIsGuest] = useState(false);
 
   // 1️⃣ Load the job
   useEffect(() => {
     if (!id) return;
+
+    if (typeof window !== "undefined") {
+      setIsGuest(!localStorage.getItem("token"));
+    }
+
     (async () => {
       try {
         const res = await apiFetch(`/jobs/${id}`);
@@ -47,32 +64,32 @@ function JobDetailsInner() {
     })();
   }, [id]);
 
-  // 2️⃣ Once job is loaded, record interest ONE time
+  // 2️⃣ Once job is loaded, record interest ONE time for signed-in users
   useEffect(() => {
     if (!job) return;
     if (typeof window === "undefined") return;
 
     const token = localStorage.getItem("token");
-    if (!token) {
-      console.warn("No token found when recording job interest");
-      return;
-    }
+    if (!token) return;
 
     (async () => {
       try {
-        console.log("Recording interest for job", job.id);
-        const res = await apiFetch(`/jobs/${job.id}/interest`, {
+        await apiFetch(`/jobs/${job.id}/interest`, {
           method: "POST",
           headers: {
             Authorization: `Bearer ${token}`,
           },
         });
-        console.log("Interest response status:", res.status);
       } catch (err) {
         console.error("Failed to record job interest:", err);
       }
     })();
   }, [job]);
+
+  const { preview: descriptionPreview, isTruncated } = useMemo(
+    () => getPreviewDescription(job?.description),
+    [job?.description]
+  );
 
   if (loading)
     return (
@@ -107,7 +124,7 @@ function JobDetailsInner() {
 
           <header className="bg-white border rounded-xl p-6 shadow-sm">
             <h1 className="text-3xl font-bold text-blue-900">{job.title}</h1>
-            <div className="mt-2 text-gray-700 space-x-3">
+            <div className="mt-2 text-gray-700 flex flex-wrap items-center gap-x-3 gap-y-1">
               {job.company && <span className="font-medium">{job.company}</span>}
               {job.location && <span>{job.location}</span>}
               {job.salary && <span>• {job.salary}</span>}
@@ -125,7 +142,14 @@ function JobDetailsInner() {
             </div>
 
             <div className="mt-6 flex flex-wrap gap-3">
-              {job.apply_url ? (
+              {isGuest ? (
+                <Link
+                  href={`/main?next=/jobs/${job.id}`}
+                  className="inline-flex items-center rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold px-5 py-3"
+                >
+                  Sign Up Free to Apply
+                </Link>
+              ) : job.apply_url ? (
                 <a
                   href={job.apply_url}
                   target="_blank"
@@ -146,29 +170,71 @@ function JobDetailsInner() {
           </header>
 
           <section className="mt-6 bg-white border rounded-xl p-6 shadow-sm space-y-6">
-            {job.description && (
-              <div>
-                <h2 className="font-semibold text-blue-900 mb-2">Description</h2>
-                <p className="whitespace-pre-line text-gray-800">{job.description}</p>
+            {isGuest ? (
+              <div className="space-y-4">
+                {descriptionPreview && (
+                  <div className="relative">
+                    <h2 className="font-semibold text-blue-900 mb-2">
+                      Role Overview
+                    </h2>
+                    <p className="whitespace-pre-line text-gray-800">
+                      {descriptionPreview}
+                    </p>
+                    {(isTruncated || job.requirements) && (
+                      <div className="pointer-events-none absolute inset-x-0 bottom-0 h-14 bg-gradient-to-t from-white to-transparent" />
+                    )}
+                  </div>
+                )}
+
+                <div className="rounded-xl border border-blue-200 bg-gradient-to-br from-blue-50 to-emerald-50 p-6 text-center space-y-3">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-emerald-700">
+                    Free Member Preview
+                  </p>
+                  <h2 className="text-lg font-bold text-blue-900">
+                    Create a free YPropel account to view full requirements &amp; apply
+                  </h2>
+                  <p className="text-sm text-gray-600 max-w-lg mx-auto">
+                    Join 7,600+ students and early-career professionals to unlock
+                    direct application links, full role details, and employer
+                    pipeline matching.
+                  </p>
+                  <div className="pt-1">
+                    <Link
+                      href={`/main?next=/jobs/${job.id}`}
+                      className="inline-block rounded-lg bg-emerald-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700"
+                    >
+                      Sign Up Free to Apply →
+                    </Link>
+                  </div>
+                </div>
               </div>
-            )}
-            {job.requirements && (
-              <div>
-                <h2 className="font-semibold text-blue-900 mb-2">Requirements</h2>
-                <p className="whitespace-pre-line text-gray-800">{job.requirements}</p>
-              </div>
+            ) : (
+              <>
+                {job.description && (
+                  <div>
+                    <h2 className="font-semibold text-blue-900 mb-2">
+                      Description
+                    </h2>
+                    <p className="whitespace-pre-line text-gray-800">
+                      {job.description}
+                    </p>
+                  </div>
+                )}
+                {job.requirements && (
+                  <div>
+                    <h2 className="font-semibold text-blue-900 mb-2">
+                      Requirements
+                    </h2>
+                    <p className="whitespace-pre-line text-gray-800">
+                      {job.requirements}
+                    </p>
+                  </div>
+                )}
+              </>
             )}
           </section>
         </div>
       </main>
     </>
-  );
-}
-
-export default function JobDetailsPage() {
-  return (
-    <AuthGuard>
-      <JobDetailsInner />
-    </AuthGuard>
   );
 }

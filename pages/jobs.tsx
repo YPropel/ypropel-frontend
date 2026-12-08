@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { useRouter } from "next/router";
 import Link from "next/link";
-import AuthGuard from "../components/AuthGuard"; // adjust path if needed
 import { apiFetch } from "../apiClient";
 
 type Job = {
@@ -28,7 +27,19 @@ const JOB_TYPES = [
 
 const LOCATION_OPTIONS = ["Remote", "Onsite", "Hybrid"];
 
-function JobsPageContent() {
+function getPreviewDescription(text?: string, maxLength = 300) {
+  const clean = (text || "").trim();
+  if (!clean) return { preview: "", isTruncated: false };
+  if (clean.length <= maxLength) {
+    return { preview: clean, isTruncated: false };
+  }
+  const cut = clean.slice(0, maxLength);
+  const lastSpace = cut.lastIndexOf(" ");
+  const safeCut = lastSpace > 160 ? cut.slice(0, lastSpace) : cut;
+  return { preview: `${safeCut}...`, isTruncated: true };
+}
+
+export default function JobsPage() {
   const router = useRouter();
   const { type } = router.query;
 
@@ -49,11 +60,18 @@ function JobsPageContent() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [expandedJobId, setExpandedJobId] = useState<number | null>(null);
+  const [isGuest, setIsGuest] = useState(false);
 
   // Compute other job types for links (exclude current)
   const otherJobTypes = JOB_TYPES.filter((jt) => jt.value !== type);
 
-  // 🔹 Helper: record interest when user applies from the list
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      setIsGuest(!localStorage.getItem("token"));
+    }
+  }, []);
+
+  // 🔹 Helper: record interest when signed-in user applies from the list
   const recordInterest = async (jobId: number) => {
     if (typeof window === "undefined") return;
     const token = localStorage.getItem("token");
@@ -114,7 +132,7 @@ function JobsPageContent() {
       try {
         const res = await apiFetch(`/us-states?country=${encodeURIComponent(country)}`);
         if (!res.ok) throw new Error("Failed to fetch states");
-        const data = await res.json(); // Now expects array of {name, abbreviation}
+        const data = await res.json();
         setStates(data);
       } catch (error) {
         console.error(error);
@@ -148,13 +166,13 @@ function JobsPageContent() {
 
   // Fetch jobs whenever filters or type change
   useEffect(() => {
-    if (!type) return;
+    const activeType = type ? type.toString() : "internship";
 
     setLoading(true);
     setError(null);
 
     const params = new URLSearchParams();
-    params.append("job_type", type.toString());
+    params.append("job_type", activeType);
     if (country) params.append("country", country);
     if (state) params.append("state", state);
     if (city) params.append("city", city);
@@ -167,7 +185,7 @@ function JobsPageContent() {
         return res.json();
       })
       .then((data) => {
-        setJobs(data);
+        setJobs(Array.isArray(data) ? data : []);
         setLoading(false);
         setExpandedJobId(null);
       })
@@ -184,16 +202,39 @@ function JobsPageContent() {
     return str.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
   };
 
-  if (!type) return <p className="p-4">Loading...</p>;
   if (loading) return <p className="p-4">Loading jobs...</p>;
   if (error) return <p className="p-4 text-red-600">Error: {error}</p>;
 
+  const currentType = type ? type.toString() : "internship";
+
   return (
     <div className="max-w-5xl mx-auto p-6">
-      <h1 className="text-3xl font-bold mb-6">{titleCase(type.toString())}</h1>
+      {isGuest && (
+        <div className="mb-6 rounded-xl border border-blue-100 bg-blue-50 px-5 py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <div>
+            <p className="text-sm font-bold text-blue-900">
+              Browsing Early-Career Jobs on YPropel as a Guest
+            </p>
+            <p className="text-xs text-blue-800 mt-0.5">
+              Create a free account to unlock full job descriptions, requirements,
+              direct apply links, and company pipeline matching.
+            </p>
+          </div>
+          <Link
+            href={`/main?next=${encodeURIComponent(`/jobs?type=${currentType}`)}`}
+            className="shrink-0 rounded-lg bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-700"
+          >
+            Join Free / Sign In
+          </Link>
+        </div>
+      )}
+
+      <h1 className="text-3xl font-bold text-blue-900 mb-6">
+        {titleCase(currentType)}
+      </h1>
 
       {/* Other job type links */}
-      <div className="mb-6 space-x-4">
+      <div className="mb-6 flex flex-wrap gap-3">
         {otherJobTypes.map((jt) => {
           let label = "";
           if (jt.value === "internship") label = "Internships";
@@ -204,7 +245,7 @@ function JobsPageContent() {
             <Link
               key={jt.value}
               href={`/jobs?type=${jt.value}`}
-              className="inline-block px-5 py-2 rounded bg-green-600 text-white hover:bg-green-700 transition"
+              className="inline-block px-5 py-2 rounded bg-green-600 text-white hover:bg-green-700 transition text-sm font-medium"
             >
               {label}
             </Link>
@@ -217,7 +258,7 @@ function JobsPageContent() {
         <select
           value={country}
           onChange={(e) => setCountry(e.target.value)}
-          className="border rounded px-3 py-2"
+          className="border rounded px-3 py-2 bg-white"
         >
           <option value="">All Countries</option>
           {countries.map((c) => (
@@ -231,7 +272,7 @@ function JobsPageContent() {
           value={state}
           onChange={(e) => setState(e.target.value)}
           disabled={!country}
-          className="border rounded px-3 py-2"
+          className="border rounded px-3 py-2 bg-white"
         >
           <option value="">All States</option>
           {states.map((s) => (
@@ -245,7 +286,7 @@ function JobsPageContent() {
           value={city}
           onChange={(e) => setCity(e.target.value)}
           disabled={!state}
-          className="border rounded px-3 py-2"
+          className="border rounded px-3 py-2 bg-white"
         >
           <option value="">All Cities</option>
           {cities.map((c) => (
@@ -258,7 +299,7 @@ function JobsPageContent() {
         <select
           value={category}
           onChange={(e) => setCategory(e.target.value)}
-          className="border rounded px-3 py-2"
+          className="border rounded px-3 py-2 bg-white"
         >
           <option value="">All Categories</option>
           {categories.map((cat) => (
@@ -271,7 +312,7 @@ function JobsPageContent() {
         <select
           value={location}
           onChange={(e) => setLocation(e.target.value)}
-          className="border rounded px-3 py-2"
+          className="border rounded px-3 py-2 bg-white"
         >
           <option value="">All Location Types</option>
           {LOCATION_OPTIONS.map((loc) => (
@@ -298,83 +339,137 @@ function JobsPageContent() {
 
       {/* Jobs list */}
       {jobs.length === 0 ? (
-        <p>No jobs found for the selected filters.</p>
+        <p className="text-gray-500">No jobs found for the selected filters.</p>
       ) : (
         <ul>
           {jobs.map((job) => {
             const isExpanded = expandedJobId === job.id;
+            const { preview: descriptionPreview, isTruncated } =
+              getPreviewDescription(job.description);
+
             return (
-              <li key={job.id} className="border rounded p-4 mb-4 shadow-sm">
-                <div className="flex justify-between items-center">
+              <li
+                key={job.id}
+                className="border rounded-lg p-5 mb-4 shadow-sm bg-white"
+              >
+                <div className="flex flex-col sm:flex-row sm:justify-between sm:items-start gap-3">
                   <div>
                     <h2 className="text-xl font-semibold">
-                      <Link href={`/jobs/${job.id}`} className="text-blue-900 hover:underline">
+                      <Link
+                        href={`/jobs/${job.id}`}
+                        className="text-blue-900 hover:underline"
+                      >
                         {job.title}
                       </Link>
                     </h2>
-                    <p className="text-gray-700">
+                    <p className="text-gray-700 text-sm mt-1">
                       <strong>Company:</strong> {job.company}
                     </p>
-                    <p className="text-gray-700">
+                    <p className="text-gray-700 text-sm">
                       <strong>Location:</strong> {job.location}
                     </p>
-                    <p className="text-gray-700">
+                    <p className="text-gray-700 text-sm">
                       <strong>Salary:</strong> {job.salary || "—"}
                     </p>
-
-                    <p className="text-gray-700">
-                      <strong>Country:</strong> {job.country || "—"}
+                    <p className="text-gray-700 text-sm">
+                      <strong>Region:</strong>{" "}
+                      {[job.city, job.state, job.country]
+                        .filter(Boolean)
+                        .join(", ") || "—"}
                     </p>
-                    <p className="text-gray-700">
-                      <strong>City:</strong> {job.city || "—"}
-                    </p>
-                    <p className="text-gray-700">
-                      <strong>State:</strong> {job.state || "—"}
-                    </p>
-
-                    <p className="text-gray-500 text-sm">
+                    <p className="text-gray-500 text-xs mt-1">
                       Posted on {new Date(job.posted_at).toLocaleDateString()}
                     </p>
                   </div>
 
-                  <button
-                    onClick={() => setExpandedJobId(isExpanded ? null : job.id)}
-                    className="text-blue-600 underline hover:text-blue-800"
-                  >
-                    {isExpanded ? "Hide Details" : "View Details"}
-                  </button>
+                  <div className="flex items-center gap-3 shrink-0">
+                    <button
+                      onClick={() =>
+                        setExpandedJobId(isExpanded ? null : job.id)
+                      }
+                      className="text-sm font-medium text-blue-700 underline hover:text-blue-900"
+                    >
+                      {isExpanded ? "Hide Details" : "View Details"}
+                    </button>
+                    <Link
+                      href={`/jobs/${job.id}`}
+                      className="rounded-lg bg-emerald-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700"
+                    >
+                      {isGuest ? "Preview & Apply" : "Open Role"}
+                    </Link>
+                  </div>
                 </div>
 
                 {isExpanded && (
                   <div className="mt-4 border-t pt-4 text-gray-700">
-                    {job.description && (
+                    {isGuest ? (
+                      <div className="space-y-3">
+                        {descriptionPreview && (
+                          <div className="relative">
+                            <h3 className="font-semibold text-blue-900 mb-1 text-sm">
+                              Role Overview
+                            </h3>
+                            <p className="whitespace-pre-line text-sm">
+                              {descriptionPreview}
+                            </p>
+                            {(isTruncated || job.requirements) && (
+                              <div className="pointer-events-none absolute inset-x-0 bottom-0 h-10 bg-gradient-to-t from-white to-transparent" />
+                            )}
+                          </div>
+                        )}
+                        <div className="rounded-lg border border-blue-100 bg-blue-50 px-4 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+                          <span className="text-xs font-medium text-blue-900">
+                            Sign up free to view full requirements &amp; apply to{" "}
+                            <strong>{job.company}</strong>.
+                          </span>
+                          <Link
+                            href={`/main?next=/jobs/${job.id}`}
+                            className="shrink-0 rounded-md bg-emerald-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700 text-center"
+                          >
+                            Sign Up Free to Apply →
+                          </Link>
+                        </div>
+                      </div>
+                    ) : (
                       <>
-                        <h3 className="font-semibold mb-1">Description</h3>
-                        <p className="whitespace-pre-line mb-3">{job.description}</p>
-                      </>
-                    )}
+                        {job.description && (
+                          <>
+                            <h3 className="font-semibold mb-1">Description</h3>
+                            <p className="whitespace-pre-line mb-3">
+                              {job.description}
+                            </p>
+                          </>
+                        )}
 
-                    {job.requirements && (
-                      <>
-                        <h3 className="font-semibold mb-1">Requirements</h3>
-                        <p className="whitespace-pre-line mb-3">{job.requirements}</p>
-                      </>
-                    )}
+                        {job.requirements && (
+                          <>
+                            <h3 className="font-semibold mb-1">Requirements</h3>
+                            <p className="whitespace-pre-line mb-3">
+                              {job.requirements}
+                            </p>
+                          </>
+                        )}
 
-                    {job.apply_url && (
-                      <a
-                        href={job.apply_url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        onClick={async (e) => {
-                          e.preventDefault();
-                          await recordInterest(job.id); // 🔹 record interest from list view
-                          window.open(job.apply_url!, "_blank", "noopener,noreferrer");
-                        }}
-                        className="inline-block bg-blue-600 text-white px-4 py-2 rounded hover:bg-blue-700 transition"
-                      >
-                        Apply Now
-                      </a>
+                        {job.apply_url && (
+                          <a
+                            href={job.apply_url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            onClick={async (e) => {
+                              e.preventDefault();
+                              await recordInterest(job.id);
+                              window.open(
+                                job.apply_url!,
+                                "_blank",
+                                "noopener,noreferrer"
+                              );
+                            }}
+                            className="inline-block bg-blue-600 text-white px-4 py-2 rounded hover:bg-blue-700 transition"
+                          >
+                            Apply Now
+                          </a>
+                        )}
+                      </>
                     )}
                   </div>
                 )}
@@ -384,13 +479,5 @@ function JobsPageContent() {
         </ul>
       )}
     </div>
-  );
-}
-
-export default function JobsPage() {
-  return (
-    <AuthGuard>
-      <JobsPageContent />
-    </AuthGuard>
   );
 }
