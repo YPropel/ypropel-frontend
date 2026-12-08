@@ -107,49 +107,36 @@ function isOptedInToPipeline(member: PipelineMember): boolean {
       false
   );
 }
-
 function matchesPillar(
   member: PipelineMember,
   pillar?: PipelinePillar
 ): boolean {
   if (!pillar) return true;
-  const keywords = (pillar.keywords || []).map((k) => k.toLowerCase());
-  if (keywords.length === 0) return true;
 
-  const targetRoles = getTargetRolesList(member).map((r) => r.toLowerCase());
-  const majorText = [member.major, member.major_other]
-    .map((m) => String(m || "").toLowerCase())
+  const selectedRoles = getTargetRolesList(member)
+    .map((r) => r.trim().toLowerCase())
     .filter(Boolean);
-  const skills = normalizeList(member.skills ?? "").map((s) => s.toLowerCase());
-  const headline = String(member.title || member.headline || "").toLowerCase();
 
-  const primaryText = [...targetRoles, ...majorText].join(" ");
-  if (keywords.some((kw) => primaryText.includes(kw))) return true;
+  if (selectedRoles.length === 0) return false;
 
-  const secondaryText = [...skills, headline].join(" ");
-  return keywords.some((kw) => secondaryText.includes(kw));
+  const pillarMatchValues = new Set(
+    [pillar.label, pillar.short_label, pillar.slug, ...(pillar.keywords || [])]
+      .filter(Boolean)
+      .map((v) => String(v).trim().toLowerCase())
+  );
+
+  return selectedRoles.some((role) => pillarMatchValues.has(role));
 }
 
 function inferBestPillarSlug(
   member: PipelineMember,
   pillars: PipelinePillar[]
 ): string {
-  const targetRoles = getTargetRolesList(member).map((r) => r.toLowerCase());
-  const majorText = [member.major, member.major_other]
-    .map((m) => String(m || "").toLowerCase())
-    .filter(Boolean);
-  const primaryText = [...targetRoles, ...majorText].join(" ");
-
-  for (const p of pillars) {
-    const kws = (p.keywords || []).map((k) => k.toLowerCase());
-    if (kws.some((kw) => primaryText.includes(kw))) return p.slug;
-  }
   for (const p of pillars) {
     if (matchesPillar(member, p)) return p.slug;
   }
   return pillars[0]?.slug || "software-engineering";
 }
-
 export default function EmployerPipelinePage() {
   const router = useRouter();
   const [pillars, setPillars] = useState<PipelinePillar[]>([]);
@@ -407,12 +394,12 @@ export default function EmployerPipelinePage() {
                   ? `${activePillar.label} Pipeline`
                   : "All Active Early-Career Pipelines"}
               </h1>
-              <p className="mt-1 text-sm text-gray-600">
+             <p className="mt-1 text-sm text-gray-600">
                 Showing early-career candidates (0–5 yrs) who toggled{" "}
                 <strong className="text-gray-800">
                   “Include Me in Company Pipelines &amp; Share My Resume”
                 </strong>{" "}
-                and match this track’s target roles, major, or skills.
+                and selected this pipeline track in their target roles.
               </p>
             </div>
 
