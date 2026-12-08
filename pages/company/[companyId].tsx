@@ -1,15 +1,63 @@
+/* eslint-disable @next/next/no-img-element */
 import React, { useEffect, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/router";
 import { apiFetch } from "../../apiClient";
 
+interface JobItem {
+  id: number;
+  title: string;
+  description: string;
+  category: string;
+  company_id: number;
+  location: string;
+  requirements: string | null;
+  apply_url: string;
+  salary: string | null;
+  job_type: string;
+  country: string | null;
+  state: string | null;
+  city: string | null;
+  plan_type: string;
+  is_active: boolean;
+  posted_at: string;
+}
+
 const CompanyDetailsPage = () => {
   const [company, setCompany] = useState<any | null>(null);
+  const [jobs, setJobs] = useState<JobItem[]>([]);
+  const [loadingJobs, setLoadingJobs] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [jobMessage, setJobMessage] = useState<string | null>(null);
   const [isPremium, setIsPremium] = useState(false);
   const router = useRouter();
-  const { companyId } = router.query;
+
+  // Works whether the file is named [companyId].tsx, [Id].tsx, or [id].tsx
+  const resolvedCompanyId =
+    (router.query.companyId as string) ||
+    (router.query.Id as string) ||
+    (router.query.id as string);
+
   const [loggedInUserId, setLoggedInUserId] = useState<string | null>(null);
   const [cancelLoading, setCancelLoading] = useState(false);
+
+  // Edit job modal state
+  const [editingJob, setEditingJob] = useState<JobItem | null>(null);
+  const [savingEdit, setSavingEdit] = useState(false);
+  const [editForm, setEditForm] = useState({
+    title: "",
+    description: "",
+    category: "",
+    location: "Remote",
+    requirements: "",
+    applyUrl: "",
+    salary: "",
+    jobType: "entry_level",
+    country: "",
+    state: "",
+    city: "",
+    is_active: true,
+  });
 
   // Get logged-in user id (for ownership checks)
   useEffect(() => {
@@ -23,11 +71,11 @@ const CompanyDetailsPage = () => {
 
   // Fetch company details
   useEffect(() => {
-    if (!companyId) return;
+    if (!resolvedCompanyId) return;
 
     const fetchCompanyDetails = async () => {
       try {
-        const response = await apiFetch(`/companies/${companyId}`, {
+        const response = await apiFetch(`/companies/${resolvedCompanyId}`, {
           method: "GET",
           headers: {
             "Content-Type": "application/json",
@@ -38,7 +86,6 @@ const CompanyDetailsPage = () => {
           const companyData = await response.json();
           setCompany(companyData);
 
-          // ✅ Remember this company ID for later (PostJob page will use this)
           if (companyData?.id) {
             try {
               localStorage.setItem("companyId", String(companyData.id));
@@ -51,12 +98,53 @@ const CompanyDetailsPage = () => {
           setError(errorData.error || "Failed to fetch company details");
         }
       } catch {
-        setError("Something went wrong in fetching company details. Please try again later.");
+        setError(
+          "Something went wrong in fetching company details. Please try again later."
+        );
       }
     };
 
     fetchCompanyDetails();
-  }, [companyId]);
+  }, [resolvedCompanyId]);
+
+  // Fetch company jobs (uses authenticated owner endpoint when owner, else public /jobs)
+  const loadJobs = async (compId: number, isOwner: boolean) => {
+    setLoadingJobs(true);
+    try {
+      const token = localStorage.getItem("token");
+      if (isOwner && token) {
+        const res = await apiFetch(`/companies/${compId}/jobs`, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        if (res.ok) {
+          const data = await res.json();
+          setJobs(Array.isArray(data) ? data : []);
+          return;
+        }
+      }
+
+      // Fallback for non-owners / public visitors
+      const pubRes = await apiFetch("/jobs");
+      if (pubRes.ok) {
+        const allJobs = await pubRes.json();
+        setJobs(
+          Array.isArray(allJobs)
+            ? allJobs.filter((j: JobItem) => Number(j.company_id) === Number(compId))
+            : []
+        );
+      }
+    } catch (err) {
+      console.error("Error loading company jobs:", err);
+    } finally {
+      setLoadingJobs(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!company?.id) return;
+    const isOwner = String(company.user_id) === String(loggedInUserId);
+    loadJobs(company.id, isOwner);
+  }, [company, loggedInUserId]);
 
   // Fetch user subscription status (company premium)
   useEffect(() => {
@@ -68,7 +156,7 @@ const CompanyDetailsPage = () => {
         const response = await apiFetch("/users/me", {
           method: "GET",
           headers: {
-            "Authorization": `Bearer ${token}`,
+            Authorization: `Bearer ${token}`,
             "Content-Type": "application/json",
           },
         });
@@ -85,9 +173,101 @@ const CompanyDetailsPage = () => {
     fetchUserPremiumStatus();
   }, []);
 
-  // ✅ Go to PostJob WITHOUT putting companyId in the URL
+  // Go to PostJob using stored companyId
   const handleAddJob = () => {
-    router.push("/PostJob"); // or "/postjob" depending on your file name
+    if (company?.id) {
+      try {
+        localStorage.setItem("companyId", String(company.id));
+      } catch {}
+    }
+    router.push("/PostJob");
+  };
+
+  const openEditJob = (job: JobItem) => {
+    setEditingJob(job);
+    setEditForm({
+      title: job.title || "",
+      description: job.description || "",
+      category: job.category || "",
+      location: job.location || "Remote",
+      requirements: job.requirements || "",
+      applyUrl: job.apply_url || "",
+      salary: job.salary || "",
+      jobType: job.job_type || "entry_level",
+      country: job.country || "",
+      state: job.state || "",
+      city: job.city || "",
+      is_active: job.is_active ?? true,
+    });
+  };
+
+  const handleSaveJobEdit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingJob || !company) return;
+
+    const token = localStorage.getItem("token");
+    if (!token) {
+      alert("You must be logged in.");
+      return;
+    }
+
+    setSavingEdit(true);
+    setJobMessage(null);
+    try {
+      const res = await apiFetch(`/companies/jobs/${editingJob.id}`, {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify(editForm),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        alert(data.error || "Failed to update job.");
+        return;
+      }
+
+      setEditingJob(null);
+      setJobMessage("Role updated successfully.");
+      await loadJobs(company.id, true);
+    } catch {
+      alert("Network error updating job.");
+    } finally {
+      setSavingEdit(false);
+    }
+  };
+
+  const handleDeleteJob = async (job: JobItem) => {
+    if (!window.confirm(`Delete "${job.title}"? This cannot be undone.`)) {
+      return;
+    }
+
+    const token = localStorage.getItem("token");
+    if (!token) {
+      alert("You must be logged in.");
+      return;
+    }
+
+    setJobMessage(null);
+    try {
+      const res = await apiFetch(`/companies/jobs/${job.id}`, {
+        method: "DELETE",
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        alert(data.error || "Failed to delete job.");
+        return;
+      }
+
+      setJobs((prev) => prev.filter((j) => j.id !== job.id));
+      setJobMessage(`Deleted "${job.title}".`);
+    } catch {
+      alert("Network error deleting job.");
+    }
   };
 
   const handleDeleteCompany = async () => {
@@ -98,7 +278,7 @@ const CompanyDetailsPage = () => {
       return;
     }
 
-    if (!companyId) {
+    if (!resolvedCompanyId) {
       setError("Company ID is missing.");
       return;
     }
@@ -106,16 +286,16 @@ const CompanyDetailsPage = () => {
     try {
       const response = await apiFetch("/companies/delete", {
         method: "DELETE",
-        body: JSON.stringify({ companyId }), // only companyId; backend uses req.user for auth
+        body: JSON.stringify({ companyId: resolvedCompanyId }),
         headers: {
           "Content-Type": "application/json",
-          "Authorization": `Bearer ${token}`,
+          Authorization: `Bearer ${token}`,
         },
       });
 
       if (response.ok) {
         alert("Company deleted successfully");
-        router.push("/dashboard"); // or "/CreateCompany" if you prefer
+        router.push("/dashboard");
       } else {
         const errorData = await response.json();
         setError(errorData.error || "Failed to delete company");
@@ -137,71 +317,448 @@ const CompanyDetailsPage = () => {
       const response = await apiFetch("/payment/cancel-subscription", {
         method: "POST",
         headers: {
-          "Authorization": `Bearer ${token}`,
+          Authorization: `Bearer ${token}`,
           "Content-Type": "application/json",
         },
       });
 
       if (response.ok) {
-        alert("Subscription canceled successfully. You will lose premium access.");
+        alert(
+          "Subscription canceled successfully. You will lose premium access."
+        );
         setIsPremium(false);
       } else {
         const errorData = await response.json();
         alert(errorData.error || "Failed to cancel subscription.");
       }
-    } catch (err) {
+    } catch {
       alert("Error canceling subscription. Please try again later.");
     } finally {
       setCancelLoading(false);
     }
   };
 
-  if (error) return <p className="text-red-500">{error}</p>;
-  if (!company) return <p>Loading...</p>;
+  if (error) return <p className="p-6 text-red-500">{error}</p>;
+  if (!company) return <p className="p-6">Loading...</p>;
 
   const userOwnsCompany = String(company.user_id) === String(loggedInUserId);
 
   return (
-    <div className="container mx-auto p-6">
-      <div className="space-y-4">
-        <div><strong>Company Name:</strong> {company.name}</div>
-        <div><strong>About:</strong> {company.description}</div>
-        <div><strong>Location:</strong> {company.location}</div>
-        <div><strong>Industry:</strong> {company.industry}</div>
+    <div className="container mx-auto max-w-5xl p-6 space-y-8">
+      {/* Top Navigation */}
+      {userOwnsCompany && (
+        <div className="flex items-center justify-between">
+          <Link
+            href="/company-pools"
+            className="text-sm font-semibold text-blue-900 hover:underline"
+          >
+            &larr; Back to Saved Candidates Shortlist
+          </Link>
+        </div>
+      )}
+
+      {/* Company Profile Card */}
+      <div className="rounded-xl border border-gray-200 bg-white p-6 shadow-sm space-y-4">
         <div>
-          {company.logo_url && (
+          <strong>Company Name:</strong> {company.name}
+        </div>
+        <div>
+          <strong>About:</strong> {company.description}
+        </div>
+        <div>
+          <strong>Location:</strong> {company.location}
+        </div>
+        <div>
+          <strong>Industry:</strong> {company.industry}
+        </div>
+        {company.logo_url && (
+          <div>
             <img
               src={company.logo_url}
               alt="Company Logo"
-              className="mt-4"
+              className="mt-2"
               style={{ maxWidth: "200px", height: "auto" }}
             />
-          )}
-        </div>
+          </div>
+        )}
+
+        {userOwnsCompany && (
+          <div className="pt-4 border-t flex flex-wrap gap-3">
+            <button
+              onClick={handleAddJob}
+              className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700"
+            >
+              + Add Job
+            </button>
+
+            <button
+              onClick={handleDeleteCompany}
+              className="rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-700"
+            >
+              Delete Company
+            </button>
+
+            {isPremium && (
+              <button
+                onClick={handleCancelSubscription}
+                disabled={cancelLoading}
+                className={`rounded-lg px-4 py-2 text-sm font-semibold text-white ${
+                  cancelLoading
+                    ? "bg-gray-400 cursor-not-allowed"
+                    : "bg-yellow-600 hover:bg-yellow-700"
+                }`}
+                title="Cancel your premium subscription"
+              >
+                {cancelLoading
+                  ? "Cancelling..."
+                  : "Cancel Premium Subscription"}
+              </button>
+            )}
+          </div>
+        )}
       </div>
 
-      {userOwnsCompany && (
-        <div className="mt-6 flex space-x-4">
-          <button onClick={handleAddJob} className="px-4 py-2 bg-blue-500 text-white">
-            Add Job
-          </button>
+      {/* Posted Open Roles Section */}
+      <div
+        id="posted-jobs"
+        className="rounded-xl border border-gray-200 bg-white p-6 shadow-sm space-y-4"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="text-xl font-bold text-blue-900">
+              Posted Open Roles ({jobs.length})
+            </h2>
+            <p className="text-sm text-gray-500">
+              {userOwnsCompany
+                ? "View, add, edit, or delete your company's open roles on YPropel."
+                : `Current opportunities at ${company.name}.`}
+            </p>
+          </div>
 
-          <button onClick={handleDeleteCompany} className="px-4 py-2 bg-red-500 text-white">
-            Delete Company
-          </button>
-
-          {isPremium && (
+          {userOwnsCompany && (
             <button
-              onClick={handleCancelSubscription}
-              disabled={cancelLoading}
-              className={`px-4 py-2 text-white rounded ${
-                cancelLoading ? "bg-gray-400 cursor-not-allowed" : "bg-yellow-600"
-              }`}
-              title="Cancel your premium subscription"
+              onClick={handleAddJob}
+              className="rounded-lg bg-blue-900 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-950"
             >
-              {cancelLoading ? "Cancelling..." : "Cancel Premium Subscription"}
+              + Post New Role
             </button>
           )}
+        </div>
+
+        {jobMessage && (
+          <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-sm text-emerald-900">
+            {jobMessage}
+          </div>
+        )}
+
+        {loadingJobs ? (
+          <p className="text-sm text-gray-500">Loading open roles...</p>
+        ) : jobs.length === 0 ? (
+          <div className="rounded-lg border border-dashed border-gray-300 p-8 text-center">
+            <p className="text-sm text-gray-600">
+              No open roles posted yet.
+            </p>
+            {userOwnsCompany && (
+              <button
+                onClick={handleAddJob}
+                className="mt-3 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700"
+              >
+                + Post Your First Role
+              </button>
+            )}
+          </div>
+        ) : (
+          <div className="divide-y divide-gray-200">
+            {jobs.map((job) => (
+              <div
+                key={job.id}
+                className="py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4"
+              >
+                <div className="space-y-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h3 className="font-bold text-blue-900">{job.title}</h3>
+                    {userOwnsCompany && (
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-xs font-semibold ${
+                          job.is_active
+                            ? "bg-emerald-100 text-emerald-800"
+                            : "bg-gray-200 text-gray-700"
+                        }`}
+                      >
+                        {job.is_active ? "Active" : "Inactive"}
+                      </span>
+                    )}
+                  </div>
+                  <div className="text-xs text-gray-600 flex flex-wrap gap-3">
+                    <span>{job.category}</span>
+                    <span>• {job.location}</span>
+                    {job.job_type && (
+                      <span>• {job.job_type.replace("_", " ")}</span>
+                    )}
+                    {job.salary && <span>• {job.salary}</span>}
+                    {[job.city, job.state, job.country].filter(Boolean).length >
+                      0 && (
+                      <span>
+                        •{" "}
+                        {[job.city, job.state, job.country]
+                          .filter(Boolean)
+                          .join(", ")}
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  <Link
+                    href={`/jobs/${job.id}`}
+                    className="rounded-lg border border-gray-300 px-3 py-1.5 text-xs font-semibold text-gray-700 hover:bg-gray-50"
+                  >
+                    View
+                  </Link>
+
+                  {userOwnsCompany && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => openEditJob(job)}
+                        className="rounded-lg border border-blue-900 px-3 py-1.5 text-xs font-semibold text-blue-900 hover:bg-blue-50"
+                      >
+                        Edit
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteJob(job)}
+                        className="rounded-lg border border-red-200 px-3 py-1.5 text-xs font-semibold text-red-600 hover:bg-red-50"
+                      >
+                        Delete
+                      </button>
+                    </>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* Edit Job Modal */}
+      {editingJob && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+          onClick={() => setEditingJob(null)}
+        >
+          <div
+            className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-xl bg-white p-6 shadow-xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b pb-3">
+              <h3 className="text-lg font-bold text-blue-900">
+                Edit Role: {editingJob.title}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setEditingJob(null)}
+                className="text-2xl font-bold text-gray-400 hover:text-gray-700"
+              >
+                &times;
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveJobEdit} className="mt-4 space-y-4 text-sm">
+              <div>
+                <label className="block font-medium text-gray-700">
+                  Role Title *
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={editForm.title}
+                  onChange={(e) =>
+                    setEditForm({ ...editForm, title: e.target.value })
+                  }
+                  className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div>
+                  <label className="block font-medium text-gray-700">
+                    Category *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={editForm.category}
+                    onChange={(e) =>
+                      setEditForm({ ...editForm, category: e.target.value })
+                    }
+                    className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2"
+                  />
+                </div>
+
+                <div>
+                  <label className="block font-medium text-gray-700">
+                    Job Type *
+                  </label>
+                  <select
+                    value={editForm.jobType}
+                    onChange={(e) =>
+                      setEditForm({ ...editForm, jobType: e.target.value })
+                    }
+                    className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2"
+                  >
+                    <option value="entry_level">Entry Level</option>
+                    <option value="internship">Internship</option>
+                    <option value="hourly">Hourly</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div>
+                  <label className="block font-medium text-gray-700">
+                    Work Mode *
+                  </label>
+                  <select
+                    value={editForm.location}
+                    onChange={(e) =>
+                      setEditForm({ ...editForm, location: e.target.value })
+                    }
+                    className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2"
+                  >
+                    <option value="Remote">Remote</option>
+                    <option value="Onsite">Onsite</option>
+                    <option value="Hybrid">Hybrid</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block font-medium text-gray-700">Salary</label>
+                  <input
+                    type="text"
+                    value={editForm.salary}
+                    onChange={(e) =>
+                      setEditForm({ ...editForm, salary: e.target.value })
+                    }
+                    className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                <div>
+                  <label className="block font-medium text-gray-700">
+                    Country
+                  </label>
+                  <input
+                    type="text"
+                    value={editForm.country}
+                    onChange={(e) =>
+                      setEditForm({ ...editForm, country: e.target.value })
+                    }
+                    className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2"
+                  />
+                </div>
+                <div>
+                  <label className="block font-medium text-gray-700">State</label>
+                  <input
+                    type="text"
+                    value={editForm.state}
+                    onChange={(e) =>
+                      setEditForm({ ...editForm, state: e.target.value })
+                    }
+                    className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2"
+                  />
+                </div>
+                <div>
+                  <label className="block font-medium text-gray-700">City</label>
+                  <input
+                    type="text"
+                    value={editForm.city}
+                    onChange={(e) =>
+                      setEditForm({ ...editForm, city: e.target.value })
+                    }
+                    className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block font-medium text-gray-700">
+                  Apply URL *
+                </label>
+                <input
+                  type="url"
+                  required
+                  value={editForm.applyUrl}
+                  onChange={(e) =>
+                    setEditForm({ ...editForm, applyUrl: e.target.value })
+                  }
+                  className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2"
+                />
+              </div>
+
+              <div className="flex items-center gap-2">
+                <input
+                  id="edit_is_active"
+                  type="checkbox"
+                  checked={editForm.is_active}
+                  onChange={(e) =>
+                    setEditForm({ ...editForm, is_active: e.target.checked })
+                  }
+                />
+                <label htmlFor="edit_is_active" className="text-gray-700">
+                  Active listing (visible to candidates)
+                </label>
+              </div>
+
+              <div>
+                <label className="block font-medium text-gray-700">
+                  Description *
+                </label>
+                <textarea
+                  required
+                  rows={4}
+                  value={editForm.description}
+                  onChange={(e) =>
+                    setEditForm({ ...editForm, description: e.target.value })
+                  }
+                  className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2"
+                />
+              </div>
+
+              <div>
+                <label className="block font-medium text-gray-700">
+                  Requirements
+                </label>
+                <textarea
+                  rows={3}
+                  value={editForm.requirements}
+                  onChange={(e) =>
+                    setEditForm({ ...editForm, requirements: e.target.value })
+                  }
+                  className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2"
+                />
+              </div>
+
+              <div className="flex justify-end gap-3 border-t pt-4">
+                <button
+                  type="button"
+                  onClick={() => setEditingJob(null)}
+                  className="rounded-lg border border-gray-300 px-4 py-2 text-gray-700 hover:bg-gray-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingEdit}
+                  className="rounded-lg bg-emerald-600 px-4 py-2 font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
+                >
+                  {savingEdit ? "Saving..." : "Save Changes"}
+                </button>
+              </div>
+            </form>
+          </div>
         </div>
       )}
     </div>

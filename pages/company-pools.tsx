@@ -394,9 +394,9 @@ export default function CompanyPoolsPage() {
     : null;
 
   const manageJobsHref = company?.id
-    ? `/company-jobs?companyId=${company.id}`
-    : "/company-jobs";
-
+  ? `/company/${company.id}#posted-jobs`
+  : "/CreateCompany?role=employer";
+  
   return (
     <>
       <Head>
