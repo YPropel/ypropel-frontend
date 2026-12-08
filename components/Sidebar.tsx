@@ -52,6 +52,7 @@ const sidebarMenu = [
     items: [
       { label: "Companies", href: "/companies", icon: <FaBuilding /> },
       { label: "Create Your Company Profile", href: "/CreateCompany", icon: <FaPlusCircle /> },
+      { label: "My Company Pools", href: "/company-pools", icon: <FaUsers/> }
     ],
   },
   {

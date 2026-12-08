@@ -12,6 +12,8 @@ type PipelineKey =
   | "marketing-growth"
   | "cybersecurity";
 
+type PillarSlug = Exclude<PipelineKey, "all">;
+
 interface PipelineMember {
   id: string | number;
   name?: string;
@@ -45,7 +47,7 @@ interface PipelineMember {
 }
 
 const POOL_CONFIG: Record<
-  Exclude<PipelineKey, "all">,
+  PillarSlug,
   {
     label: string;
     shortLabel: string;
@@ -204,6 +206,14 @@ function matchesPool(member: PipelineMember, pool: PipelineKey): boolean {
   return config.keywords.some((kw) => haystack.includes(kw));
 }
 
+function inferBestPillar(member: PipelineMember): PillarSlug {
+  const pillars = Object.keys(POOL_CONFIG) as PillarSlug[];
+  for (const p of pillars) {
+    if (matchesPool(member, p)) return p;
+  }
+  return "software-engineering";
+}
+
 export default function EmployerPipelinePage() {
   const router = useRouter();
   const [selectedPool, setSelectedPool] = useState<PipelineKey>("all");
@@ -212,6 +222,9 @@ export default function EmployerPipelinePage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [isSignedIn, setIsSignedIn] = useState(false);
+  const [addingMemberId, setAddingMemberId] = useState<string | number | null>(
+    null
+  );
 
   useEffect(() => {
     if (typeof window !== "undefined") {
@@ -311,6 +324,73 @@ export default function EmployerPipelinePage() {
     );
   };
 
+  const handleAddToCompanyPool = async (member: PipelineMember) => {
+    const token =
+      typeof window !== "undefined" ? localStorage.getItem("token") : null;
+
+    const currentPath =
+      selectedPool === "all" ? "/pipeline" : `/pipeline?pool=${selectedPool}`;
+
+    if (!token) {
+      try {
+        sessionStorage.setItem("returnTo", currentPath);
+      } catch {}
+      router.push(
+        `/main?next=${encodeURIComponent(currentPath)}&redirect=${encodeURIComponent(
+          currentPath
+        )}`
+      );
+      return;
+    }
+
+    const targetPillar: PillarSlug =
+      selectedPool === "all" ? inferBestPillar(member) : selectedPool;
+
+    setAddingMemberId(member.id);
+    try {
+      const res = await apiFetch("/company-pools/add", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          candidateId: member.id,
+          pillar: targetPillar,
+        }),
+      });
+
+      const data = await res.json().catch(() => ({}));
+
+      if (res.status === 404 && data?.code === "NO_COMPANY") {
+        router.push("/CreateCompany?role=employer");
+        return;
+      }
+
+      if (!res.ok) {
+        alert(data?.error || "Could not add candidate to your company pool.");
+        return;
+      }
+
+      if (data?.company?.id) {
+        try {
+          localStorage.setItem("companyId", String(data.company.id));
+        } catch {}
+      }
+
+      router.push(
+        `/company-pools?pillar=${encodeURIComponent(
+          targetPillar
+        )}&added=${encodeURIComponent(String(member.id))}`
+      );
+    } catch (err) {
+      console.error("Failed to add candidate to company pool:", err);
+      alert("Network error adding candidate to your company pool.");
+    } finally {
+      setAddingMemberId(null);
+    }
+  };
+
   return (
     <>
       <Head>
@@ -342,6 +422,14 @@ export default function EmployerPipelinePage() {
               >
                 ← Employer Overview
               </Link>
+              {isSignedIn && (
+                <Link
+                  href="/company-pools"
+                  className="rounded-lg border border-blue-900 bg-white px-4 py-2 text-sm font-semibold text-blue-900 hover:bg-blue-50"
+                >
+                  My Company Pools
+                </Link>
+              )}
               <Link
                 href="/CreateCompany?role=employer"
                 className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700"
@@ -383,22 +471,20 @@ export default function EmployerPipelinePage() {
               >
                 All Pipelines
               </button>
-              {(Object.keys(POOL_CONFIG) as Array<Exclude<PipelineKey, "all">>).map(
-                (key) => (
-                  <button
-                    key={key}
-                    type="button"
-                    onClick={() => handlePoolChange(key)}
-                    className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
-                      selectedPool === key
-                        ? "bg-blue-900 text-white"
-                        : "bg-gray-100 text-gray-700 hover:bg-gray-200"
-                    }`}
-                  >
-                    {POOL_CONFIG[key].shortLabel}
-                  </button>
-                )
-              )}
+              {(Object.keys(POOL_CONFIG) as Array<PillarSlug>).map((key) => (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => handlePoolChange(key)}
+                  className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
+                    selectedPool === key
+                      ? "bg-blue-900 text-white"
+                      : "bg-gray-100 text-gray-700 hover:bg-gray-200"
+                  }`}
+                >
+                  {POOL_CONFIG[key].shortLabel}
+                </button>
+              ))}
             </div>
 
             {/* Search Input */}
@@ -474,6 +560,7 @@ export default function EmployerPipelinePage() {
                 const targetRoles = getTargetRolesList(member);
                 const skills = normalizeList(member.skills ?? "");
                 const resumeLink = getResumeUrl(member);
+                const isAdding = addingMemberId === member.id;
 
                 return (
                   <div
@@ -563,12 +650,14 @@ export default function EmployerPipelinePage() {
                         </span>
                       )}
 
-                      <Link
-                        href="/CreateCompany?role=employer"
-                        className="rounded-lg bg-blue-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-950"
+                      <button
+                        type="button"
+                        disabled={isAdding}
+                        onClick={() => handleAddToCompanyPool(member)}
+                        className="rounded-lg bg-blue-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-950 disabled:opacity-60"
                       >
-                        Add to Company Pipeline
-                      </Link>
+                        {isAdding ? "Adding..." : "Add to Company Pool"}
+                      </button>
                     </div>
                   </div>
                 );
