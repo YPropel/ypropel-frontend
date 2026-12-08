@@ -27,7 +27,7 @@ interface PooledCandidate {
   company_id: number;
   candidate_user_id: number;
   pillar: string;
-  stage: string;
+  stage?: string;
   notes: string;
   created_at: string;
   updated_at: string;
@@ -45,26 +45,6 @@ interface PooledCandidate {
   photo_url?: string;
   resume_url?: string;
 }
-
-const STAGES = [
-  "New",
-  "Shortlisted",
-  "Contacted",
-  "Interviewing",
-  "Offer",
-  "Hired",
-  "Archived",
-];
-
-const STAGE_STYLES: Record<string, string> = {
-  New: "bg-blue-50 text-blue-800 border-blue-200",
-  Shortlisted: "bg-emerald-50 text-emerald-800 border-emerald-200",
-  Contacted: "bg-indigo-50 text-indigo-800 border-indigo-200",
-  Interviewing: "bg-amber-50 text-amber-800 border-amber-200",
-  Offer: "bg-purple-50 text-purple-800 border-purple-200",
-  Hired: "bg-green-100 text-green-900 border-green-300",
-  Archived: "bg-gray-100 text-gray-600 border-gray-200",
-};
 
 function normalizeSkills(value: unknown): string[] {
   if (Array.isArray(value)) {
@@ -95,7 +75,6 @@ export default function CompanyPoolsPage() {
   const [company, setCompany] = useState<CompanyInfo | null>(null);
   const [candidates, setCandidates] = useState<PooledCandidate[]>([]);
   const [selectedPillar, setSelectedPillar] = useState<string>("all");
-  const [selectedStage, setSelectedStage] = useState<string>("ALL");
   const [searchQuery, setSearchQuery] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -127,7 +106,7 @@ export default function CompanyPoolsPage() {
     }
 
     if (router.query.added) {
-      setSavedBanner("Candidate added to your company talent pool.");
+      setSavedBanner("Candidate saved to your shortlist.");
     }
   }, [router.isReady, router.query.pillar, router.query.added, pillars]);
 
@@ -155,7 +134,7 @@ export default function CompanyPoolsPage() {
         }
 
         if (!res.ok) {
-          throw new Error(data?.error || "Failed to load company pools");
+          throw new Error(data?.error || "Failed to load saved candidates");
         }
 
         if (active) {
@@ -172,9 +151,9 @@ export default function CompanyPoolsPage() {
           setNotesDraft(initialNotes);
         }
       } catch (err) {
-        console.error("Error loading company pools:", err);
+        console.error("Error loading saved candidates:", err);
         if (active) {
-          setError("Unable to load your company talent pools right now.");
+          setError("Unable to load your saved candidates right now.");
         }
       } finally {
         if (active) setLoading(false);
@@ -213,7 +192,6 @@ export default function CompanyPoolsPage() {
     const q = searchQuery.trim().toLowerCase();
     return candidates.filter((c) => {
       if (selectedPillar !== "all" && c.pillar !== selectedPillar) return false;
-      if (selectedStage !== "ALL" && c.stage !== selectedStage) return false;
       if (!q) return true;
 
       const haystack = [
@@ -234,7 +212,7 @@ export default function CompanyPoolsPage() {
 
       return haystack.includes(q);
     });
-  }, [candidates, selectedPillar, selectedStage, searchQuery]);
+  }, [candidates, selectedPillar, searchQuery]);
 
   const handlePillarTab = (next: string) => {
     setSelectedPillar(next);
@@ -247,7 +225,7 @@ export default function CompanyPoolsPage() {
 
   const handleUpdateEntry = async (
     entryId: number,
-    updates: { stage?: string; notes?: string; pillar?: string }
+    updates: { notes?: string; pillar?: string }
   ) => {
     const token = localStorage.getItem("token");
     if (!token) return;
@@ -264,7 +242,7 @@ export default function CompanyPoolsPage() {
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        alert(data?.error || "Failed to update candidate.");
+        alert(data?.error || "Failed to update saved candidate.");
         return;
       }
 
@@ -275,8 +253,8 @@ export default function CompanyPoolsPage() {
       );
       setSavedBanner("Saved candidate update.");
     } catch (err) {
-      console.error("Failed to update pool entry:", err);
-      alert("Network error updating candidate.");
+      console.error("Failed to update saved candidate:", err);
+      alert("Network error updating saved candidate.");
     } finally {
       setSavingId(null);
     }
@@ -284,7 +262,7 @@ export default function CompanyPoolsPage() {
 
   const handleRemoveEntry = async (entryId: number, candidateName?: string) => {
     const confirmed = window.confirm(
-      `Remove ${candidateName || "this candidate"} from this talent pool?`
+      `Remove ${candidateName || "this candidate"} from your saved list?`
     );
     if (!confirmed) return;
 
@@ -302,7 +280,7 @@ export default function CompanyPoolsPage() {
         return;
       }
       setCandidates((prev) => prev.filter((item) => item.id !== entryId));
-      setSavedBanner("Candidate removed from pool.");
+      setSavedBanner("Candidate removed from saved list.");
     } catch (err) {
       console.error("Failed to remove candidate:", err);
     } finally {
@@ -315,8 +293,8 @@ export default function CompanyPoolsPage() {
       <Head>
         <title>
           {company?.name
-            ? `${company.name} — Talent Pools | YPropel`
-            : "Company Talent Pools | YPropel"}
+            ? `${company.name} — Saved Candidates | YPropel`
+            : "Saved Candidates | YPropel"}
         </title>
       </Head>
 
@@ -333,7 +311,7 @@ export default function CompanyPoolsPage() {
                 <span className="font-bold text-blue-900">YPropel</span>
               </Link>
               <span className="rounded-full bg-blue-50 px-2.5 py-0.5 text-xs font-semibold text-blue-900">
-                Company Talent Pools
+                Saved Candidates Shortlist
               </span>
             </div>
 
@@ -346,7 +324,7 @@ export default function CompanyPoolsPage() {
                 }
                 className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700"
               >
-                + Source More Candidates
+                + Browse More Candidates
               </Link>
               {company?.id && (
                 <Link
@@ -374,21 +352,21 @@ export default function CompanyPoolsPage() {
             </div>
           )}
 
-          {/* Company & Pillar Overview */}
+          {/* Company & Shortlist Overview */}
           <div className="rounded-2xl border border-gray-200 bg-white p-6 shadow-sm space-y-5">
             <div>
               <p className="text-xs font-semibold uppercase tracking-wide text-emerald-700">
-                {company?.name || "Your Company"} • Active Hiring Pools
+                {company?.name || "Your Company"} • Saved Candidate Shortlist
               </p>
               <h1 className="mt-1 text-2xl md:text-3xl font-extrabold text-blue-900">
                 {activePillarObj
-                  ? activePillarObj.label
-                  : "All Company Talent Pools"}
+                  ? `Saved ${activePillarObj.short_label} Candidates`
+                  : "All Saved Candidates"}
               </h1>
               <p className="mt-1 text-sm text-gray-600">
-                {activePillarObj
-                  ? activePillarObj.description
-                  : "Organize shortlisted early-career candidates by pillar, track interview stages, and manage recruiter notes."}
+                Bookmark early-career matches from YPropel&apos;s talent
+                pipelines, view shared resumes, reach out directly, and keep
+                quick notes—no ATS workflow required.
               </p>
             </div>
 
@@ -403,7 +381,7 @@ export default function CompanyPoolsPage() {
                     : "border-gray-200 bg-gray-50 text-gray-800 hover:bg-gray-100"
                 }`}
               >
-                <div className="text-xs font-semibold opacity-80">All Pillars</div>
+                <div className="text-xs font-semibold opacity-80">All Saved</div>
                 <div className="mt-1 text-xl font-extrabold">
                   {countsByPillar.all || 0}
                 </div>
@@ -430,42 +408,22 @@ export default function CompanyPoolsPage() {
               ))}
             </div>
 
-            {/* Stage Filter & Search */}
-            <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3 pt-2 border-t border-gray-100">
-              <div className="flex flex-wrap gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => setSelectedStage("ALL")}
-                  className={`rounded-full px-3 py-1 text-xs font-semibold ${
-                    selectedStage === "ALL"
-                      ? "bg-blue-900 text-white"
-                      : "bg-gray-100 text-gray-700 hover:bg-gray-200"
-                  }`}
-                >
-                  All Stages
-                </button>
-                {STAGES.map((st) => (
-                  <button
-                    key={st}
-                    type="button"
-                    onClick={() => setSelectedStage(st)}
-                    className={`rounded-full px-3 py-1 text-xs font-semibold ${
-                      selectedStage === st
-                        ? "bg-blue-900 text-white"
-                        : "bg-gray-100 text-gray-700 hover:bg-gray-200"
+            {/* Search */}
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pt-2 border-t border-gray-100">
+              <span className="text-xs font-medium text-gray-500">
+                {loading
+                  ? "Loading saved candidates..."
+                  : `${filteredCandidates.length} saved candidate${
+                      filteredCandidates.length === 1 ? "" : "s"
                     }`}
-                  >
-                    {st}
-                  </button>
-                ))}
-              </div>
+              </span>
 
               <input
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search pooled candidates, skills, notes..."
-                className="w-full md:w-72 rounded-lg border border-gray-300 px-3 py-1.5 text-sm focus:border-blue-900 focus:outline-none"
+                placeholder="Search saved candidates, skills, notes..."
+                className="w-full sm:w-80 rounded-lg border border-gray-300 px-3 py-1.5 text-sm focus:border-blue-900 focus:outline-none"
               />
             </div>
           </div>
@@ -473,7 +431,7 @@ export default function CompanyPoolsPage() {
           {/* Candidate List */}
           {loading ? (
             <div className="rounded-xl border border-gray-200 bg-white p-8 text-center text-sm text-gray-600">
-              Loading your company pools...
+              Loading your saved candidates...
             </div>
           ) : error ? (
             <div className="rounded-xl border border-red-200 bg-red-50 p-6 text-sm text-red-700">
@@ -482,12 +440,11 @@ export default function CompanyPoolsPage() {
           ) : filteredCandidates.length === 0 ? (
             <div className="rounded-xl border border-gray-200 bg-white p-10 text-center space-y-3">
               <h2 className="text-lg font-bold text-blue-900">
-                No candidates in this pool yet
+                No saved candidates in this view yet
               </h2>
               <p className="text-sm text-gray-600 max-w-md mx-auto">
                 Browse opted-in early-career candidates in the open pipeline and
-                click <strong>“Add to Company Pool”</strong> to build your
-                shortlist.
+                click <strong>“Save Candidate”</strong> to build your shortlist.
               </p>
               <div className="pt-2">
                 <Link
@@ -498,7 +455,7 @@ export default function CompanyPoolsPage() {
                   }
                   className="inline-flex items-center rounded-lg bg-emerald-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700"
                 >
-                  Browse Open Talent Pipelines →
+                  Browse Talent Pipelines →
                 </Link>
               </div>
             </div>
@@ -525,13 +482,6 @@ export default function CompanyPoolsPage() {
                           </h2>
                           <span className="rounded-full bg-blue-50 px-2.5 py-0.5 text-xs font-semibold text-blue-900">
                             {pillarMap[cand.pillar]?.short_label || cand.pillar}
-                          </span>
-                          <span
-                            className={`rounded-full border px-2.5 py-0.5 text-xs font-semibold ${
-                              STAGE_STYLES[cand.stage] || STAGE_STYLES.New
-                            }`}
-                          >
-                            {cand.stage}
                           </span>
                         </div>
 
@@ -579,25 +529,7 @@ export default function CompanyPoolsPage() {
 
                       <div className="flex flex-wrap items-center gap-2 shrink-0">
                         <select
-                          aria-label="Hiring stage"
-                          value={cand.stage}
-                          disabled={savingId === cand.id}
-                          onChange={(e) =>
-                            handleUpdateEntry(cand.id, {
-                              stage: e.target.value,
-                            })
-                          }
-                          className="rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-xs font-semibold text-gray-800 focus:border-blue-900 focus:outline-none"
-                        >
-                          {STAGES.map((st) => (
-                            <option key={st} value={st}>
-                              Stage: {st}
-                            </option>
-                          ))}
-                        </select>
-
-                        <select
-                          aria-label="Move pillar"
+                          aria-label="Career track"
                           value={cand.pillar}
                           disabled={savingId === cand.id}
                           onChange={(e) =>
@@ -609,7 +541,7 @@ export default function CompanyPoolsPage() {
                         >
                           {pillars.map((p) => (
                             <option key={p.slug} value={p.slug}>
-                              Pool: {p.short_label}
+                              Track: {p.short_label}
                             </option>
                           ))}
                         </select>
@@ -653,7 +585,7 @@ export default function CompanyPoolsPage() {
                             [cand.id]: e.target.value,
                           }))
                         }
-                        placeholder="Add internal recruiter notes (e.g., Strong React portfolio, reach out for Summer Cohort)..."
+                        placeholder="Add a quick note (e.g., Strong React portfolio, reach out for Summer Cohort)..."
                         className="flex-1 rounded-lg border border-gray-200 bg-gray-50 px-3 py-1.5 text-xs text-gray-800 focus:bg-white focus:border-blue-900 focus:outline-none"
                       />
                       {noteChanged && (
