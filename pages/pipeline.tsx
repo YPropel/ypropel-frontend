@@ -5,14 +5,14 @@ import Link from "next/link";
 import { useRouter } from "next/router";
 import { apiFetch } from "../apiClient";
 
-type PipelineKey =
-  | "all"
-  | "software-engineering"
-  | "product-management"
-  | "marketing-growth"
-  | "cybersecurity";
-
-type PillarSlug = Exclude<PipelineKey, "all">;
+export interface PipelinePillar {
+  slug: string;
+  label: string;
+  short_label: string;
+  description: string;
+  keywords: string[];
+  sort_order: number;
+}
 
 interface PipelineMember {
   id: string | number;
@@ -46,91 +46,9 @@ interface PipelineMember {
   shareResume?: boolean;
 }
 
-const POOL_CONFIG: Record<
-  PillarSlug,
-  {
-    label: string;
-    shortLabel: string;
-    keywords: string[];
-  }
-> = {
-  "software-engineering": {
-    label: "Software Engineering & AI",
-    shortLabel: "Software & AI",
-    keywords: [
-      "software",
-      "engineer",
-      "developer",
-      "frontend",
-      "backend",
-      "full stack",
-      "fullstack",
-      "ai",
-      "machine learning",
-      "python",
-      "typescript",
-      "javascript",
-      "react",
-      "node",
-      "sql",
-      "cloud",
-    ],
-  },
-  "product-management": {
-    label: "Product Management & Strategy",
-    shortLabel: "Product & Strategy",
-    keywords: [
-      "product",
-      "pm",
-      "apm",
-      "strategy",
-      "roadmap",
-      "analytics",
-      "operations",
-      "bizops",
-      "business analyst",
-    ],
-  },
-  "marketing-growth": {
-    label: "Marketing, Social Media & Growth",
-    shortLabel: "Marketing & Growth",
-    keywords: [
-      "marketing",
-      "growth",
-      "social media",
-      "content",
-      "brand",
-      "seo",
-      "tiktok",
-      "linkedin",
-      "copywriting",
-      "campaign",
-      "community",
-    ],
-  },
-  cybersecurity: {
-    label: "Cybersecurity & IT Operations",
-    shortLabel: "Cybersecurity & IT",
-    keywords: [
-      "cyber",
-      "security",
-      "soc",
-      "infosec",
-      "iam",
-      "it",
-      "network",
-      "linux",
-      "compliance",
-      "cloud security",
-    ],
-  },
-};
-
 function normalizeList(value: unknown): string[] {
   if (Array.isArray(value)) {
-    return value
-      .map((item) => String(item || "").trim())
-      .filter(Boolean);
+    return value.map((item) => String(item || "").trim()).filter(Boolean);
   }
   if (typeof value === "string") {
     const trimmed = value.trim();
@@ -190,33 +108,52 @@ function isOptedInToPipeline(member: PipelineMember): boolean {
   );
 }
 
-function matchesPool(member: PipelineMember, pool: PipelineKey): boolean {
-  if (pool === "all") return true;
-  const config = POOL_CONFIG[pool];
-  if (!config) return true;
+function matchesPillar(
+  member: PipelineMember,
+  pillar?: PipelinePillar
+): boolean {
+  if (!pillar) return true;
+  const keywords = (pillar.keywords || []).map((k) => k.toLowerCase());
+  if (keywords.length === 0) return true;
 
   const targetRoles = getTargetRolesList(member).map((r) => r.toLowerCase());
-  const skills = normalizeList(member.skills ?? "").map((s) => s.toLowerCase());
-  const headline = String(member.title || member.headline || "").toLowerCase();
   const majorText = [member.major, member.major_other]
     .map((m) => String(m || "").toLowerCase())
     .filter(Boolean);
+  const skills = normalizeList(member.skills ?? "").map((s) => s.toLowerCase());
+  const headline = String(member.title || member.headline || "").toLowerCase();
 
-  const haystack = [...targetRoles, ...skills, headline, ...majorText].join(" ");
-  return config.keywords.some((kw) => haystack.includes(kw));
+  const primaryText = [...targetRoles, ...majorText].join(" ");
+  if (keywords.some((kw) => primaryText.includes(kw))) return true;
+
+  const secondaryText = [...skills, headline].join(" ");
+  return keywords.some((kw) => secondaryText.includes(kw));
 }
 
-function inferBestPillar(member: PipelineMember): PillarSlug {
-  const pillars = Object.keys(POOL_CONFIG) as PillarSlug[];
+function inferBestPillarSlug(
+  member: PipelineMember,
+  pillars: PipelinePillar[]
+): string {
+  const targetRoles = getTargetRolesList(member).map((r) => r.toLowerCase());
+  const majorText = [member.major, member.major_other]
+    .map((m) => String(m || "").toLowerCase())
+    .filter(Boolean);
+  const primaryText = [...targetRoles, ...majorText].join(" ");
+
   for (const p of pillars) {
-    if (matchesPool(member, p)) return p;
+    const kws = (p.keywords || []).map((k) => k.toLowerCase());
+    if (kws.some((kw) => primaryText.includes(kw))) return p.slug;
   }
-  return "software-engineering";
+  for (const p of pillars) {
+    if (matchesPillar(member, p)) return p.slug;
+  }
+  return pillars[0]?.slug || "software-engineering";
 }
 
 export default function EmployerPipelinePage() {
   const router = useRouter();
-  const [selectedPool, setSelectedPool] = useState<PipelineKey>("all");
+  const [pillars, setPillars] = useState<PipelinePillar[]>([]);
+  const [selectedPool, setSelectedPool] = useState<string>("all");
   const [searchQuery, setSearchQuery] = useState("");
   const [members, setMembers] = useState<PipelineMember[]>([]);
   const [loading, setLoading] = useState(true);
@@ -232,16 +169,28 @@ export default function EmployerPipelinePage() {
     }
   }, []);
 
+  // Load pillars from DB
+  useEffect(() => {
+    apiFetch("/pipeline-pillars")
+      .then((res) => (res.ok ? res.json() : []))
+      .then((data) => setPillars(Array.isArray(data) ? data : []))
+      .catch((err) => console.error("Failed to load pipeline pillars:", err));
+  }, []);
+
+  // Sync URL ?pool= with loaded pillars
   useEffect(() => {
     if (!router.isReady) return;
     const rawPool = String(router.query.pool || "all").toLowerCase();
-    if (rawPool in POOL_CONFIG) {
-      setSelectedPool(rawPool as PipelineKey);
+    if (rawPool === "all") {
+      setSelectedPool("all");
+    } else if (pillars.length === 0 || pillars.some((p) => p.slug === rawPool)) {
+      setSelectedPool(rawPool);
     } else {
       setSelectedPool("all");
     }
-  }, [router.isReady, router.query.pool]);
+  }, [router.isReady, router.query.pool, pillars]);
 
+  // Load opted-in members
   useEffect(() => {
     let active = true;
     const loadPipelineMembers = async () => {
@@ -263,9 +212,8 @@ export default function EmployerPipelinePage() {
           ? data.users
           : [];
 
-        const optedInOnly = list.filter(isOptedInToPipeline);
         if (active) {
-          setMembers(optedInOnly);
+          setMembers(list.filter(isOptedInToPipeline));
         }
       } catch (err) {
         console.error("Error loading pipeline candidates:", err);
@@ -275,9 +223,7 @@ export default function EmployerPipelinePage() {
           );
         }
       } finally {
-        if (active) {
-          setLoading(false);
-        }
+        if (active) setLoading(false);
       }
     };
 
@@ -287,16 +233,27 @@ export default function EmployerPipelinePage() {
     };
   }, []);
 
+  const activePillar = useMemo(
+    () => pillars.find((p) => p.slug === selectedPool),
+    [pillars, selectedPool]
+  );
+
   const filteredMembers = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return members.filter((member) => {
-      if (!matchesPool(member, selectedPool)) return false;
+      if (selectedPool !== "all" && !matchesPillar(member, activePillar)) {
+        return false;
+      }
       if (!q) return true;
 
       const displayName = String(
         member.name || member.full_name || ""
       ).toLowerCase();
       const roles = getTargetRolesList(member).join(" ").toLowerCase();
+      const major = [member.major, member.major_other]
+        .filter(Boolean)
+        .join(" ")
+        .toLowerCase();
       const skills = normalizeList(member.skills ?? "")
         .join(" ")
         .toLowerCase();
@@ -308,14 +265,15 @@ export default function EmployerPipelinePage() {
       return (
         displayName.includes(q) ||
         roles.includes(q) ||
+        major.includes(q) ||
         skills.includes(q) ||
         location.includes(q) ||
         headline.includes(q)
       );
     });
-  }, [members, selectedPool, searchQuery]);
+  }, [members, selectedPool, activePillar, searchQuery]);
 
-  const handlePoolChange = (nextPool: PipelineKey) => {
+  const handlePoolChange = (nextPool: string) => {
     setSelectedPool(nextPool);
     router.replace(
       nextPool === "all" ? "/pipeline" : `/pipeline?pool=${nextPool}`,
@@ -343,8 +301,10 @@ export default function EmployerPipelinePage() {
       return;
     }
 
-    const targetPillar: PillarSlug =
-      selectedPool === "all" ? inferBestPillar(member) : selectedPool;
+    const targetPillar =
+      selectedPool === "all"
+        ? inferBestPillarSlug(member, pillars)
+        : selectedPool;
 
     setAddingMemberId(member.id);
     try {
@@ -398,7 +358,6 @@ export default function EmployerPipelinePage() {
       </Head>
 
       <div className="min-h-screen bg-gray-50">
-        {/* Top Bar */}
         <header className="bg-white border-b border-gray-200">
           <div className="mx-auto max-w-6xl px-4 py-4 flex flex-wrap items-center justify-between gap-4">
             <div className="flex items-center gap-3">
@@ -441,24 +400,23 @@ export default function EmployerPipelinePage() {
         </header>
 
         <main className="mx-auto max-w-6xl px-4 py-8 space-y-6">
-          {/* Header & Controls */}
           <div className="rounded-2xl border border-gray-200 bg-white p-6 shadow-sm space-y-5">
             <div>
               <h1 className="text-2xl md:text-3xl font-extrabold text-blue-900">
-                {selectedPool === "all"
-                  ? "All Active Early-Career Pipelines"
-                  : `${POOL_CONFIG[selectedPool].label} Pipeline`}
+                {activePillar
+                  ? `${activePillar.label} Pipeline`
+                  : "All Active Early-Career Pipelines"}
               </h1>
               <p className="mt-1 text-sm text-gray-600">
                 Showing early-career candidates (0–5 yrs) who toggled{" "}
                 <strong className="text-gray-800">
                   “Include Me in Company Pipelines &amp; Share My Resume”
                 </strong>{" "}
-                and match this track’s target roles or skills.
+                and match this track’s target roles, major, or skills.
               </p>
             </div>
 
-            {/* Pool Selector Pills */}
+            {/* Dynamic DB Pillar Filter Pills */}
             <div className="flex flex-wrap gap-2">
               <button
                 type="button"
@@ -471,29 +429,28 @@ export default function EmployerPipelinePage() {
               >
                 All Pipelines
               </button>
-              {(Object.keys(POOL_CONFIG) as Array<PillarSlug>).map((key) => (
+              {pillars.map((p) => (
                 <button
-                  key={key}
+                  key={p.slug}
                   type="button"
-                  onClick={() => handlePoolChange(key)}
+                  onClick={() => handlePoolChange(p.slug)}
                   className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
-                    selectedPool === key
+                    selectedPool === p.slug
                       ? "bg-blue-900 text-white"
                       : "bg-gray-100 text-gray-700 hover:bg-gray-200"
                   }`}
                 >
-                  {POOL_CONFIG[key].shortLabel}
+                  {p.short_label}
                 </button>
               ))}
             </div>
 
-            {/* Search Input */}
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
               <input
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search by skill (React, Python, SQL), target role, or location..."
+                placeholder="Search by major, target role, skill (React, Accounting, UX, Physics), or city..."
                 className="w-full sm:max-w-md rounded-lg border border-gray-300 px-3.5 py-2 text-sm focus:border-blue-900 focus:outline-none"
               />
               <span className="text-xs font-medium text-gray-500">
@@ -506,7 +463,6 @@ export default function EmployerPipelinePage() {
             </div>
           </div>
 
-          {/* Results */}
           {loading ? (
             <div className="rounded-xl border border-gray-200 bg-white p-8 text-center text-sm text-gray-600">
               Loading opted-in pipeline members...
@@ -556,6 +512,9 @@ export default function EmployerPipelinePage() {
                 const displayName =
                   member.name || member.full_name || "YPropel Member";
                 const subtitle = member.title || member.headline || "";
+                const majorLabel = String(
+                  member.major_other || member.major || ""
+                ).trim();
                 const locationText = getLocationLabel(member);
                 const targetRoles = getTargetRolesList(member);
                 const skills = normalizeList(member.skills ?? "");
@@ -587,6 +546,7 @@ export default function EmployerPipelinePage() {
                       <div className="text-xs text-gray-500 flex flex-wrap gap-x-3 gap-y-1">
                         {locationText && <span>📍 {locationText}</span>}
                         {member.university && <span>🎓 {member.university}</span>}
+                        {majorLabel && <span>📚 {majorLabel}</span>}
                         {(member.experience_level ||
                           member.years_experience !== undefined) && (
                           <span>

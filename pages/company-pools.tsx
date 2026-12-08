@@ -5,14 +5,14 @@ import Link from "next/link";
 import { useRouter } from "next/router";
 import { apiFetch } from "../apiClient";
 
-type PillarKey =
-  | "all"
-  | "software-engineering"
-  | "product-management"
-  | "marketing-growth"
-  | "cybersecurity";
-
-type PillarSlug = Exclude<PillarKey, "all">;
+export interface PipelinePillar {
+  slug: string;
+  label: string;
+  short_label: string;
+  description: string;
+  keywords: string[];
+  sort_order: number;
+}
 
 interface CompanyInfo {
   id: number;
@@ -23,10 +23,10 @@ interface CompanyInfo {
 }
 
 interface PooledCandidate {
-  id: number; // pool entry id
+  id: number;
   company_id: number;
   candidate_user_id: number;
-  pillar: PillarSlug;
+  pillar: string;
   stage: string;
   notes: string;
   created_at: string;
@@ -45,36 +45,6 @@ interface PooledCandidate {
   photo_url?: string;
   resume_url?: string;
 }
-
-const PILLARS: Record<
-  PillarSlug,
-  {
-    label: string;
-    shortLabel: string;
-    description: string;
-  }
-> = {
-  "software-engineering": {
-    label: "Software Engineering & AI",
-    shortLabel: "Software & AI",
-    description: "Full-stack, frontend, backend, data, and AI builders (0–5 yrs).",
-  },
-  "product-management": {
-    label: "Product Management & Strategy",
-    shortLabel: "Product & Strategy",
-    description: "APM, product operations, strategy, and business analytics talent.",
-  },
-  "marketing-growth": {
-    label: "Marketing, Social Media & Growth",
-    shortLabel: "Marketing & Growth",
-    description: "Growth marketers, brand storytellers, SEO, and social media leads.",
-  },
-  cybersecurity: {
-    label: "Cybersecurity & IT Operations",
-    shortLabel: "Cybersecurity & IT",
-    description: "SOC analysts, IAM, cloud security, and IT infrastructure talent.",
-  },
-};
 
 const STAGES = [
   "New",
@@ -121,24 +91,37 @@ function normalizeSkills(value: unknown): string[] {
 
 export default function CompanyPoolsPage() {
   const router = useRouter();
+  const [pillars, setPillars] = useState<PipelinePillar[]>([]);
   const [company, setCompany] = useState<CompanyInfo | null>(null);
   const [candidates, setCandidates] = useState<PooledCandidate[]>([]);
-  const [selectedPillar, setSelectedPillar] = useState<PillarKey>("all");
+  const [selectedPillar, setSelectedPillar] = useState<string>("all");
   const [selectedStage, setSelectedStage] = useState<string>("ALL");
   const [searchQuery, setSearchQuery] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  // Notes editing state
   const [notesDraft, setNotesDraft] = useState<Record<number, string>>({});
   const [savingId, setSavingId] = useState<number | null>(null);
   const [savedBanner, setSavedBanner] = useState<string | null>(null);
 
+  // Load pillars from DB
+  useEffect(() => {
+    apiFetch("/pipeline-pillars")
+      .then((res) => (res.ok ? res.json() : []))
+      .then((data) => setPillars(Array.isArray(data) ? data : []))
+      .catch((err) => console.error("Failed to load pillars:", err));
+  }, []);
+
   useEffect(() => {
     if (!router.isReady) return;
     const rawPillar = String(router.query.pillar || "all").toLowerCase();
-    if (rawPillar in PILLARS) {
-      setSelectedPillar(rawPillar as PillarKey);
+    if (rawPillar === "all") {
+      setSelectedPillar("all");
+    } else if (
+      pillars.length === 0 ||
+      pillars.some((p) => p.slug === rawPillar)
+    ) {
+      setSelectedPillar(rawPillar);
     } else {
       setSelectedPillar("all");
     }
@@ -146,7 +129,7 @@ export default function CompanyPoolsPage() {
     if (router.query.added) {
       setSavedBanner("Candidate added to your company talent pool.");
     }
-  }, [router.isReady, router.query.pillar, router.query.added]);
+  }, [router.isReady, router.query.pillar, router.query.added, pillars]);
 
   useEffect(() => {
     const token =
@@ -204,21 +187,27 @@ export default function CompanyPoolsPage() {
     };
   }, [router]);
 
+  const pillarMap = useMemo(() => {
+    const map: Record<string, PipelinePillar> = {};
+    pillars.forEach((p) => {
+      map[p.slug] = p;
+    });
+    return map;
+  }, [pillars]);
+
+  const activePillarObj =
+    selectedPillar !== "all" ? pillarMap[selectedPillar] : undefined;
+
   const countsByPillar = useMemo(() => {
-    const counts: Record<PillarKey, number> = {
-      all: candidates.length,
-      "software-engineering": 0,
-      "product-management": 0,
-      "marketing-growth": 0,
-      cybersecurity: 0,
-    };
+    const counts: Record<string, number> = { all: candidates.length };
+    pillars.forEach((p) => {
+      counts[p.slug] = 0;
+    });
     candidates.forEach((c) => {
-      if (c.pillar in counts) {
-        counts[c.pillar as PillarSlug] += 1;
-      }
+      counts[c.pillar] = (counts[c.pillar] || 0) + 1;
     });
     return counts;
-  }, [candidates]);
+  }, [candidates, pillars]);
 
   const filteredCandidates = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -231,6 +220,7 @@ export default function CompanyPoolsPage() {
         c.name,
         c.email,
         c.title,
+        c.major,
         c.university,
         c.city,
         c.state,
@@ -246,7 +236,7 @@ export default function CompanyPoolsPage() {
     });
   }, [candidates, selectedPillar, selectedStage, searchQuery]);
 
-  const handlePillarTab = (next: PillarKey) => {
+  const handlePillarTab = (next: string) => {
     setSelectedPillar(next);
     router.replace(
       next === "all" ? "/company-pools" : `/company-pools?pillar=${next}`,
@@ -257,7 +247,7 @@ export default function CompanyPoolsPage() {
 
   const handleUpdateEntry = async (
     entryId: number,
-    updates: { stage?: string; notes?: string; pillar?: PillarSlug }
+    updates: { stage?: string; notes?: string; pillar?: string }
   ) => {
     const token = localStorage.getItem("token");
     if (!token) return;
@@ -331,7 +321,6 @@ export default function CompanyPoolsPage() {
       </Head>
 
       <div className="min-h-screen bg-gray-50">
-        {/* Top Bar */}
         <header className="bg-white border-b border-gray-200">
           <div className="mx-auto max-w-6xl px-4 py-4 flex flex-wrap items-center justify-between gap-4">
             <div className="flex items-center gap-3">
@@ -387,26 +376,24 @@ export default function CompanyPoolsPage() {
 
           {/* Company & Pillar Overview */}
           <div className="rounded-2xl border border-gray-200 bg-white p-6 shadow-sm space-y-5">
-            <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
-              <div>
-                <p className="text-xs font-semibold uppercase tracking-wide text-emerald-700">
-                  {company?.name || "Your Company"} • Active Hiring Pools
-                </p>
-                <h1 className="mt-1 text-2xl md:text-3xl font-extrabold text-blue-900">
-                  {selectedPillar === "all"
-                    ? "All Company Talent Pools"
-                    : PILLARS[selectedPillar].label}
-                </h1>
-                <p className="mt-1 text-sm text-gray-600">
-                  {selectedPillar === "all"
-                    ? "Organize shortlisted early-career candidates by pillar, track interview stages, and manage recruiter notes."
-                    : PILLARS[selectedPillar].description}
-                </p>
-              </div>
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-wide text-emerald-700">
+                {company?.name || "Your Company"} • Active Hiring Pools
+              </p>
+              <h1 className="mt-1 text-2xl md:text-3xl font-extrabold text-blue-900">
+                {activePillarObj
+                  ? activePillarObj.label
+                  : "All Company Talent Pools"}
+              </h1>
+              <p className="mt-1 text-sm text-gray-600">
+                {activePillarObj
+                  ? activePillarObj.description
+                  : "Organize shortlisted early-career candidates by pillar, track interview stages, and manage recruiter notes."}
+              </p>
             </div>
 
-            {/* Pillar Tabs with Counts */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
+            {/* Dynamic DB Pillar Tabs with Counts */}
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
               <button
                 type="button"
                 onClick={() => handlePillarTab("all")}
@@ -418,26 +405,26 @@ export default function CompanyPoolsPage() {
               >
                 <div className="text-xs font-semibold opacity-80">All Pillars</div>
                 <div className="mt-1 text-xl font-extrabold">
-                  {countsByPillar.all}
+                  {countsByPillar.all || 0}
                 </div>
               </button>
 
-              {(Object.keys(PILLARS) as PillarSlug[]).map((slug) => (
+              {pillars.map((p) => (
                 <button
-                  key={slug}
+                  key={p.slug}
                   type="button"
-                  onClick={() => handlePillarTab(slug)}
+                  onClick={() => handlePillarTab(p.slug)}
                   className={`rounded-xl border p-3 text-left transition ${
-                    selectedPillar === slug
+                    selectedPillar === p.slug
                       ? "border-blue-900 bg-blue-900 text-white"
                       : "border-gray-200 bg-gray-50 text-gray-800 hover:bg-gray-100"
                   }`}
                 >
                   <div className="text-xs font-semibold opacity-80 line-clamp-1">
-                    {PILLARS[slug].shortLabel}
+                    {p.short_label}
                   </div>
                   <div className="mt-1 text-xl font-extrabold">
-                    {countsByPillar[slug]}
+                    {countsByPillar[p.slug] || 0}
                   </div>
                 </button>
               ))}
@@ -531,14 +518,13 @@ export default function CompanyPoolsPage() {
                     className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm space-y-4"
                   >
                     <div className="flex flex-col lg:flex-row lg:items-start lg:justify-between gap-4">
-                      {/* Left: Candidate Info */}
                       <div className="space-y-2">
                         <div className="flex flex-wrap items-center gap-2">
                           <h2 className="text-lg font-bold text-blue-900">
                             {cand.name || "YPropel Member"}
                           </h2>
                           <span className="rounded-full bg-blue-50 px-2.5 py-0.5 text-xs font-semibold text-blue-900">
-                            {PILLARS[cand.pillar]?.shortLabel || cand.pillar}
+                            {pillarMap[cand.pillar]?.short_label || cand.pillar}
                           </span>
                           <span
                             className={`rounded-full border px-2.5 py-0.5 text-xs font-semibold ${
@@ -555,6 +541,7 @@ export default function CompanyPoolsPage() {
 
                         <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-gray-500">
                           {locationText && <span>📍 {locationText}</span>}
+                          {cand.major && <span>📚 {cand.major}</span>}
                           {cand.university && (
                             <span>
                               🎓 {cand.university}
@@ -590,7 +577,6 @@ export default function CompanyPoolsPage() {
                         )}
                       </div>
 
-                      {/* Right: Stage Selector, Pillar Move & Actions */}
                       <div className="flex flex-wrap items-center gap-2 shrink-0">
                         <select
                           aria-label="Hiring stage"
@@ -616,14 +602,14 @@ export default function CompanyPoolsPage() {
                           disabled={savingId === cand.id}
                           onChange={(e) =>
                             handleUpdateEntry(cand.id, {
-                              pillar: e.target.value as PillarSlug,
+                              pillar: e.target.value,
                             })
                           }
                           className="rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-xs font-medium text-gray-700 focus:border-blue-900 focus:outline-none"
                         >
-                          {(Object.keys(PILLARS) as PillarSlug[]).map((slug) => (
-                            <option key={slug} value={slug}>
-                              Pool: {PILLARS[slug].shortLabel}
+                          {pillars.map((p) => (
+                            <option key={p.slug} value={p.slug}>
+                              Pool: {p.short_label}
                             </option>
                           ))}
                         </select>
@@ -657,7 +643,6 @@ export default function CompanyPoolsPage() {
                       </div>
                     </div>
 
-                    {/* Recruiter Notes Bar */}
                     <div className="pt-3 border-t border-gray-100 flex flex-col sm:flex-row gap-2">
                       <input
                         type="text"
