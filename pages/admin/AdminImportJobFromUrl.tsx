@@ -7,9 +7,12 @@ type Category = {
   pillar_slug?: string | null;
 };
 
-const JOB_TYPES = [
+type JobTypeValue = "internship" | "entry_level" | "hourly";
+
+const JOB_TYPES: { label: string; value: JobTypeValue }[] = [
   { label: "Internship", value: "internship" },
   { label: "Entry Level", value: "entry_level" },
+  { label: "Hourly", value: "hourly" },
 ];
 
 const LOCATION_OPTIONS = ["Remote", "Onsite", "Hybrid"];
@@ -210,15 +213,29 @@ function normalizeStateAbbr(rawState: string): string {
 function classifyJobType(
   rawJobType: string,
   title: string,
-  description: string
-): "internship" | "entry_level" {
+  description: string,
+  salary: string = ""
+): JobTypeValue {
   const titleAndType = `${rawJobType || ""} ${title || ""}`.toLowerCase();
-  const fullText = `${titleAndType} ${(description || "").slice(0, 1200)}`.toLowerCase();
+  const fullText = `${titleAndType} ${salary || ""} ${(description || "").slice(0, 1200)}`.toLowerCase();
 
+  // 1. Internship detection
   if (/\bintern(ship|s)?\b/.test(titleAndType) || /\bco-?op\b/.test(titleAndType)) {
     return "internship";
   }
 
+  // 2. Hourly / gig / part-time / per-hour detection
+  const hourlyPattern =
+    /\b(hourly|gig|part[- ]?time|per[- ]?hour|hr\b|hrs\/wk|hours\/week|non[- ]?exempt|1099|seasonal|shift)\b|\/\s*hr\b|\$\s*\d+(?:\.\d{1,2})?\s*(?:\/\s*hr|per\s*hour|an\s*hour)/i;
+
+  if (
+    /\b(hourly|gig|part[- ]?time)\b/.test(titleAndType) ||
+    hourlyPattern.test(fullText)
+  ) {
+    return "hourly";
+  }
+
+  // 3. Early-career / entry-level detection
   if (
     /\b(early[- ]career|entry[- ]level|new[- ]grad(uate)?|graduate program|launch graduate|associate)\b/.test(
       fullText
@@ -276,7 +293,6 @@ function resolveBestCategory(
     const clean = candidate.trim().toLowerCase();
     if (!clean) return null;
 
-    // 1. Exact match against DB category name or pillar_slug
     const exact = availableCategories.find(
       (c) =>
         c.name.trim().toLowerCase() === clean ||
@@ -284,7 +300,6 @@ function resolveBestCategory(
     );
     if (exact) return exact.name;
 
-    // 2. Partial match
     const partial = availableCategories.find(
       (c) =>
         c.name.toLowerCase().includes(clean) ||
@@ -296,11 +311,9 @@ function resolveBestCategory(
     return null;
   };
 
-  // Priority 1: Backend-extracted category
   const directMatch = findMatchingDbCategory(extractedCategory || "");
   if (directMatch) return directMatch;
 
-  // Priority 2: URL path/slugs/query hints
   let urlText = "";
   try {
     const u = new URL(sourceUrl);
@@ -318,7 +331,6 @@ function resolveBestCategory(
     }
   }
 
-  // Priority 3: Title + opening description keywords
   const textSignal = `${title || ""} ${(description || "").slice(0, 800)}`.toLowerCase();
   for (const group of CATEGORY_KEYWORD_GROUPS) {
     if (group.keywords.some((kw) => textSignal.includes(kw.replace(/-/g, " ")))) {
@@ -346,7 +358,22 @@ export default function AdminImportJobFromUrl() {
 
   const token = typeof window !== "undefined" ? localStorage.getItem("token") : null;
 
-  const [formData, setFormData] = useState({
+  const [formData, setFormData] = useState<{
+    title: string;
+    company: string;
+    category: string;
+    job_type: JobTypeValue;
+    location: string;
+    country: string;
+    state: string;
+    city: string;
+    salary: string;
+    apply_url: string;
+    requirements: string;
+    description: string;
+    expires_at: string;
+    is_active: boolean;
+  }>({
     title: "",
     company: "",
     category: "",
@@ -508,7 +535,8 @@ export default function AdminImportJobFromUrl() {
       const detectedJobType = classifyJobType(
         data.job_type || "",
         data.title || "",
-        data.description || ""
+        data.description || "",
+        data.salary || ""
       );
 
       const matchedCategory = resolveBestCategory(
@@ -662,7 +690,7 @@ export default function AdminImportJobFromUrl() {
           </button>
         </div>
         <p className="text-xs text-gray-600">
-          Automatically matches Category from URL/role, detects Internship vs. Entry Level, and fills State &amp; City.
+          Automatically matches Category from URL/role, detects Internship, Entry Level, or Hourly/Gig roles, and fills State &amp; City.
         </p>
       </form>
 
@@ -732,7 +760,7 @@ export default function AdminImportJobFromUrl() {
             </select>
           </div>
 
-          {/* Job Type (Internship or Entry Level only) */}
+          {/* Job Type */}
           <div>
             <label htmlFor="job_type" className="block font-semibold mb-1">
               Job Type <span className="text-red-600">*</span>
