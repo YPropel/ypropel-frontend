@@ -17,18 +17,18 @@ function getPreviewHtml(rawContent: string): { previewHtml: string; isTruncated:
   const normalized = rawContent.replace(/\r\n/g, "\n").trim();
   const paragraphs = normalized.split(/\n\s*\n/).filter(Boolean);
 
-  if (paragraphs.length > 2) {
-    const firstTwo = paragraphs.slice(0, 2).join("\n\n");
+  if (paragraphs.length > 4) {
+    const firstFour = paragraphs.slice(0, 4).join("\n\n");
     return {
-      previewHtml: firstTwo.replace(/\n/g, "<br />"),
+      previewHtml: firstFour.replace(/\n/g, "<br />"),
       isTruncated: true,
     };
   }
 
-  if (normalized.length > 550) {
-    const cut = normalized.slice(0, 550);
+  if (normalized.length > 1100) {
+    const cut = normalized.slice(0, 1100);
     const lastSpace = cut.lastIndexOf(" ");
-    const safeCut = lastSpace > 300 ? cut.slice(0, lastSpace) : cut;
+    const safeCut = lastSpace > 600 ? cut.slice(0, lastSpace) : cut;
     return {
       previewHtml: `${safeCut}...`.replace(/\n/g, "<br />"),
       isTruncated: true,
@@ -40,7 +40,6 @@ function getPreviewHtml(rawContent: string): { previewHtml: string; isTruncated:
     isTruncated: false,
   };
 }
-
 export default function ArticleDetailPage() {
   const router = useRouter();
   const { id } = router.query;
