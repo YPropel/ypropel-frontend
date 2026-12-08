@@ -61,10 +61,10 @@ const CompaniesPage = () => {
 
               <button
                 type="button"
-                onClick={() => router.push(`/company/${company.id}/create-pool`)}
+                onClick={() => router.push(`/company-pools?companyId=${company.id}`)}
                 className="px-4 py-2 bg-indigo-600 text-white rounded hover:bg-indigo-700"
               >
-                Create Pool
+                Open Role Pipeline
               </button>
             </div>
           </div>
