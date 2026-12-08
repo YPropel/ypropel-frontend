@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { apiFetch } from "../../apiClient";
 
 type Category = {
@@ -10,10 +10,130 @@ type Category = {
 const JOB_TYPES = [
   { label: "Internship", value: "internship" },
   { label: "Entry Level", value: "entry_level" },
-  { label: "Hourly", value: "hourly" },
 ];
 
 const LOCATION_OPTIONS = ["Remote", "Onsite", "Hybrid"];
+
+const US_STATE_TO_ABBR: Record<string, string> = {
+  alabama: "AL",
+  alaska: "AK",
+  arizona: "AZ",
+  arkansas: "AR",
+  california: "CA",
+  colorado: "CO",
+  connecticut: "CT",
+  delaware: "DE",
+  "district of columbia": "DC",
+  florida: "FL",
+  georgia: "GA",
+  hawaii: "HI",
+  idaho: "ID",
+  illinois: "IL",
+  indiana: "IN",
+  iowa: "IA",
+  kansas: "KS",
+  kentucky: "KY",
+  louisiana: "LA",
+  maine: "ME",
+  maryland: "MD",
+  massachusetts: "MA",
+  michigan: "MI",
+  minnesota: "MN",
+  mississippi: "MS",
+  missouri: "MO",
+  montana: "MT",
+  nebraska: "NE",
+  nevada: "NV",
+  "new hampshire": "NH",
+  "new jersey": "NJ",
+  "new mexico": "NM",
+  "new york": "NY",
+  "north carolina": "NC",
+  "north dakota": "ND",
+  ohio: "OH",
+  oklahoma: "OK",
+  oregon: "OR",
+  pennsylvania: "PA",
+  "rhode island": "RI",
+  "south carolina": "SC",
+  "south dakota": "SD",
+  tennessee: "TN",
+  texas: "TX",
+  utah: "UT",
+  vermont: "VT",
+  virginia: "VA",
+  washington: "WA",
+  "west virginia": "WV",
+  wisconsin: "WI",
+  wyoming: "WY",
+};
+
+function normalizeStateAbbr(rawState: string): string {
+  const cleaned = (rawState || "").trim();
+  if (!cleaned) return "";
+  if (cleaned.length === 2) return cleaned.toUpperCase();
+  return US_STATE_TO_ABBR[cleaned.toLowerCase()] || "";
+}
+
+function classifyJobType(rawJobType: string, title: string, description: string): "internship" | "entry_level" {
+  const titleAndType = `${rawJobType || ""} ${title || ""}`.toLowerCase();
+  const fullText = `${titleAndType} ${(description || "").slice(0, 1200)}`.toLowerCase();
+
+  // Check internship keywords first
+  if (
+    /\bintern(ship|s)?\b/.test(titleAndType) ||
+    /\bco-?op\b/.test(titleAndType)
+  ) {
+    return "internship";
+  }
+
+  // Check early-career / entry-level keywords
+  if (
+    /\b(early[- ]career|entry[- ]level|new[- ]grad(uate)?|graduate program|launch graduate|associate)\b/.test(
+      fullText
+    )
+  ) {
+    return "entry_level";
+  }
+
+  // Fallback check on description for internship if title didn't specify
+  if (/\binternship\b/.test(fullText)) {
+    return "internship";
+  }
+
+  return "entry_level";
+}
+
+function extractCityStateFallback(
+  rawCity: string,
+  rawState: string,
+  title: string,
+  description: string
+): { city: string; state: string } {
+  let city = (rawCity || "").trim();
+  let state = normalizeStateAbbr(rawState);
+
+  // If city came back like "San Francisco, CA", split it
+  if (city.includes(",")) {
+    const parts = city.split(",").map((p) => p.trim());
+    city = parts[0] || "";
+    if (!state && parts[1]) {
+      state = normalizeStateAbbr(parts[1]);
+    }
+  }
+
+  // If still missing city/state, scan title + top of description for "City, ST"
+  if (!city || !state) {
+    const haystack = `${title}\n${(description || "").slice(0, 800)}`;
+    const match = haystack.match(/\b([A-Z][a-zA-Z]+(?:\s[A-Z][a-zA-Z]+)*),\s*([A-Z]{2})\b/);
+    if (match && Object.values(US_STATE_TO_ABBR).includes(match[2])) {
+      if (!city) city = match[1].trim();
+      if (!state) state = match[2];
+    }
+  }
+
+  return { city, state };
+}
 
 export default function AdminImportJobFromUrl() {
   const [isAuthorized, setIsAuthorized] = useState<boolean | null>(null);
@@ -26,6 +146,9 @@ export default function AdminImportJobFromUrl() {
   const [countries, setCountries] = useState<string[]>([]);
   const [states, setStates] = useState<{ name: string; abbreviation: string }[]>([]);
   const [cities, setCities] = useState<string[]>([]);
+
+  // Holds extracted city while /us-cities loads for the selected state
+  const pendingCityRef = useRef<string>("");
 
   const token = typeof window !== "undefined" ? localStorage.getItem("token") : null;
 
@@ -85,34 +208,62 @@ export default function AdminImportJobFromUrl() {
   useEffect(() => {
     if (!isAuthorized) return;
 
-    if (formData.country === "USA" || formData.country === "United States") {
+    const isUS = formData.country === "USA" || formData.country === "United States";
+    if (isUS) {
       apiFetch("/us-states")
         .then((res) => (res.ok ? res.json() : []))
         .then(setStates)
         .catch(() => setStates([]));
     } else {
       setStates([]);
-      setFormData((prev) => ({ ...prev, state: "", city: "" }));
+      if (formData.state || formData.city) {
+        setFormData((prev) => ({ ...prev, state: "", city: "" }));
+      }
     }
   }, [formData.country, isAuthorized]);
 
-  // 4. Fetch US cities when state changes
+  // 4. Fetch US cities when state changes, and apply any pending extracted city
   useEffect(() => {
     if (!isAuthorized) return;
 
-    if (
-      !formData.state ||
-      !(formData.country === "USA" || formData.country === "United States")
-    ) {
+    const isUS = formData.country === "USA" || formData.country === "United States";
+    if (!formData.state || !isUS) {
       setCities([]);
-      setFormData((prev) => ({ ...prev, city: "" }));
       return;
     }
 
+    let cancelled = false;
     apiFetch(`/us-cities?state=${encodeURIComponent(formData.state)}`)
       .then((res) => (res.ok ? res.json() : []))
-      .then(setCities)
-      .catch(() => setCities([]));
+      .then((fetchedCities: string[]) => {
+        if (cancelled) return;
+        const list = Array.isArray(fetchedCities) ? fetchedCities : [];
+        const targetCity = pendingCityRef.current || formData.city;
+
+        if (targetCity) {
+          const exactMatch = list.find(
+            (c) => c.toLowerCase() === targetCity.toLowerCase()
+          );
+          if (exactMatch) {
+            setCities(list);
+            setFormData((prev) => ({ ...prev, city: exactMatch }));
+          } else {
+            // Keep extracted city selectable even if not in default list
+            setCities([targetCity, ...list]);
+            setFormData((prev) => ({ ...prev, city: targetCity }));
+          }
+          pendingCityRef.current = "";
+        } else {
+          setCities(list);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setCities([]);
+      });
+
+    return () => {
+      cancelled = true;
+    };
   }, [formData.state, formData.country, isAuthorized]);
 
   async function handleExtract(e: React.FormEvent) {
@@ -139,15 +290,45 @@ export default function AdminImportJobFromUrl() {
         throw new Error(data.error || "Failed to extract job details");
       }
 
+      const { city, state } = extractCityStateFallback(
+        data.city || "",
+        data.state || "",
+        data.title || "",
+        data.description || ""
+      );
+
+      // Default to USA if a US state was detected or country was empty/US
+      let resolvedCountry = (data.country || "").trim();
+      if (
+        state ||
+        ["us", "usa", "united states", "united states of america"].includes(
+          resolvedCountry.toLowerCase()
+        )
+      ) {
+        resolvedCountry = countries.includes("USA")
+          ? "USA"
+          : countries.includes("United States")
+          ? "United States"
+          : "USA";
+      }
+
+      const detectedJobType = classifyJobType(
+        data.job_type || "",
+        data.title || "",
+        data.description || ""
+      );
+
+      pendingCityRef.current = city;
+
       setFormData({
         title: data.title || "",
         company: data.company || "",
         category: data.category || "",
-        job_type: data.job_type || "entry_level",
+        job_type: detectedJobType,
         location: data.location || "",
-        country: data.country || "",
-        state: data.state || "",
-        city: data.city || "",
+        country: resolvedCountry,
+        state,
+        city,
         salary: data.salary || "",
         apply_url: data.apply_url || importUrl.trim(),
         requirements: data.requirements || "",
@@ -172,6 +353,12 @@ export default function AdminImportJobFromUrl() {
       type === "checkbox" && "checked" in e.target
         ? (e.target as HTMLInputElement).checked
         : value;
+
+    if (name === "state") {
+      pendingCityRef.current = "";
+      setFormData((prev) => ({ ...prev, state: String(val), city: "" }));
+      return;
+    }
 
     setFormData((prev) => ({
       ...prev,
@@ -208,6 +395,7 @@ export default function AdminImportJobFromUrl() {
       alert("✅ Job imported and published to YPropel!");
       setImportUrl("");
       setHasImported(false);
+      pendingCityRef.current = "";
       setFormData({
         title: "",
         company: "",
@@ -273,16 +461,14 @@ export default function AdminImportJobFromUrl() {
           </button>
         </div>
         <p className="text-xs text-gray-600">
-          Supports Greenhouse, Lever, Ashby, Workday, and any career page with JobPosting metadata.
+          Automatically detects Internship vs. Entry Level, State, City, and JobPosting metadata.
         </p>
       </form>
 
       {/* Step 2: Review & Publish */}
       <form onSubmit={handlePublish} className="space-y-4 border p-6 rounded bg-white shadow-sm">
         <div className="flex items-center justify-between border-b pb-3 mb-2">
-          <h2 className="text-lg font-semibold">
-            Step 2: Review &amp; Publish Job
-          </h2>
+          <h2 className="text-lg font-semibold">Step 2: Review &amp; Publish Job</h2>
           {hasImported && (
             <span className="text-xs bg-green-100 text-green-800 px-2.5 py-1 rounded font-medium">
               Fields auto-filled — confirm Category before saving
@@ -345,7 +531,7 @@ export default function AdminImportJobFromUrl() {
             </select>
           </div>
 
-          {/* Job Type */}
+          {/* Job Type (Internship or Entry Level only) */}
           <div>
             <label htmlFor="job_type" className="block font-semibold mb-1">
               Job Type <span className="text-red-600">*</span>
