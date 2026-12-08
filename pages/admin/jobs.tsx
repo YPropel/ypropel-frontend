@@ -57,8 +57,8 @@ export default function AdminJobsPage() {
   const [countries, setCountries] = useState<string[]>([]);
   const [states, setStates] = useState<{ name: string; abbreviation: string }[]>([]);
   const [cities, setCities] = useState<string[]>([]);
+
   const token = typeof window !== "undefined" ? localStorage.getItem("token") : null;
-  
 
   const [formData, setFormData] = useState<Partial<Job>>({
     title: "",
@@ -156,14 +156,20 @@ export default function AdminJobsPage() {
       });
   }, [token, refreshFlag, isAuthorized]);
 
-  // Fetch pipeline pillars for new category dropdown
+  // Fetch pipeline pillars for mandatory pillar selection
   useEffect(() => {
     if (!isAuthorized || !token) return;
 
     apiFetch("/pipeline-pillars", {
       headers: { Authorization: `Bearer ${token}` },
     })
-      .then((res) => (res.ok ? res.json() : []))
+      .then(async (res) => {
+        if (!res.ok) {
+          const text = await res.text().catch(() => "");
+          throw new Error(`HTTP ${res.status}: ${text || res.statusText}`);
+        }
+        return res.json();
+      })
       .then((data) => {
         const list = Array.isArray(data)
           ? data
@@ -172,7 +178,10 @@ export default function AdminJobsPage() {
           : [];
         setPillars(list);
       })
-      .catch((err) => console.error("Pillar fetch error:", err));
+      .catch((err) => {
+        console.error("Pillar fetch error:", err);
+        setError((prev) => prev || err.message || "Failed to load pillars");
+      });
   }, [token, isAuthorized]);
 
   // Fetch countries once
@@ -414,63 +423,64 @@ export default function AdminJobsPage() {
             ))}
           </select>
 
-          {/* Add new category + select pillar */}
-<div className="mt-4 flex flex-wrap gap-2 items-center">
-  <input
-    type="text"
-    value={newCategoryName}
-    onChange={(e) => setNewCategoryName(e.target.value)}
-    placeholder="New category name"
-    className="border rounded px-3 py-1 flex-grow min-w-[180px]"
-  />
+          {/* Add new category + mandatory pillar selection */}
+          <div className="mt-4 flex flex-wrap gap-2 items-center">
+            <input
+              type="text"
+              value={newCategoryName}
+              onChange={(e) => setNewCategoryName(e.target.value)}
+              placeholder="New category name"
+              className="border rounded px-3 py-1 flex-grow min-w-[180px]"
+            />
 
-  <select
-    value={newCategoryPillar}
-    onChange={(e) => setNewCategoryPillar(e.target.value)}
-    className="border rounded px-3 py-1 bg-white"
-    aria-label="Select Pillar for New Category"
-  >
-    <option value="">Select Pillar *</option>
-    {pillars.map((p) => (
-      <option key={p.slug} value={p.slug}>
-        {p.label}
-      </option>
-    ))}
-  </select>
+            <select
+              value={newCategoryPillar}
+              onChange={(e) => setNewCategoryPillar(e.target.value)}
+              className="border rounded px-3 py-1 bg-white"
+              aria-label="Select Pillar for New Category"
+            >
+              <option value="">Select Pillar *</option>
+              {pillars.map((p) => (
+                <option key={p.slug} value={p.slug}>
+                  {p.label}
+                </option>
+              ))}
+            </select>
 
-  <button
-    type="button"
-    onClick={async () => {
-      if (!newCategoryName.trim()) return alert("Category name is required");
-      if (!newCategoryPillar) return alert("Please select a pillar for this category");
-      try {
-        const res = await apiFetch("/admin/job-categories", {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${token}`,
-          },
-          body: JSON.stringify({
-            name: newCategoryName.trim(),
-            pillar_slug: newCategoryPillar,
-          }),
-        });
-        if (!res.ok) {
-          const data = await res.json();
-          throw new Error(data.error || "Failed to add category");
-        }
-        setNewCategoryName("");
-        setNewCategoryPillar("");
-        setRefreshFlag((f) => !f);
-      } catch (err: any) {
-        alert(err.message);
-      }
-    }}
-    className="bg-green-600 text-white px-3 py-1 rounded hover:bg-green-700"
-  >
-    Add
-  </button>
-</div>
+            <button
+              type="button"
+              onClick={async () => {
+                if (!newCategoryName.trim()) return alert("Category name is required");
+                if (!newCategoryPillar) return alert("Please select a pillar for this category");
+                try {
+                  const res = await apiFetch("/admin/job-categories", {
+                    method: "POST",
+                    headers: {
+                      "Content-Type": "application/json",
+                      Authorization: `Bearer ${token}`,
+                    },
+                    body: JSON.stringify({
+                      name: newCategoryName.trim(),
+                      pillar_slug: newCategoryPillar,
+                    }),
+                  });
+                  if (!res.ok) {
+                    const data = await res.json();
+                    throw new Error(data.error || "Failed to add category");
+                  }
+                  setNewCategoryName("");
+                  setNewCategoryPillar("");
+                  setRefreshFlag((f) => !f);
+                } catch (err: any) {
+                  alert(err.message);
+                }
+              }}
+              className="bg-green-600 text-white px-3 py-1 rounded hover:bg-green-700"
+            >
+              Add
+            </button>
+          </div>
+        </div>
 
         {/* Toggle Delete List Button */}
         <button
@@ -486,7 +496,12 @@ export default function AdminJobsPage() {
           <ul className="mt-2 max-h-40 overflow-auto border rounded p-2">
             {categories.map((cat) => (
               <li key={cat.id} className="flex items-center justify-between py-1">
-                <span>{cat.name}</span>
+                <span>
+                  {cat.name}
+                  {cat.pillar_slug && (
+                    <span className="ml-2 text-xs text-gray-500">({cat.pillar_slug})</span>
+                  )}
+                </span>
                 <button
                   type="button"
                   onClick={async () => {
