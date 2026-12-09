@@ -7,6 +7,8 @@ import Avatar from "../components/Avatar";
 import ChatWindow from "../components/ChatWindow";
 import { apiFetch } from "../apiClient";
 
+const FREE_POOL_CANDIDATE_LIMIT = 4;
+
 export interface PipelinePillar {
   slug: string;
   label: string;
@@ -22,6 +24,7 @@ interface CompanyInfo {
   logo_url?: string;
   industry?: string;
   location?: string;
+  is_company_premium?: boolean;
 }
 
 interface PooledCandidate {
@@ -128,6 +131,7 @@ export default function CompanyPoolsPage() {
   const router = useRouter();
   const [pillars, setPillars] = useState<PipelinePillar[]>([]);
   const [company, setCompany] = useState<CompanyInfo | null>(null);
+  const [isCompanyPremium, setIsCompanyPremium] = useState<boolean>(false);
   const [candidates, setCandidates] = useState<PooledCandidate[]>([]);
   const [selectedPillar, setSelectedPillar] = useState<string>("all");
   const [searchQuery, setSearchQuery] = useState("");
@@ -137,6 +141,7 @@ export default function CompanyPoolsPage() {
   const [notesDraft, setNotesDraft] = useState<Record<number, string>>({});
   const [savingId, setSavingId] = useState<number | null>(null);
   const [savedBanner, setSavedBanner] = useState<string | null>(null);
+  const [showUpgradeModal, setShowUpgradeModal] = useState(false);
 
   const [viewingCandidate, setViewingCandidate] = useState<PooledCandidate | null>(
     null
@@ -169,7 +174,16 @@ export default function CompanyPoolsPage() {
     if (router.query.added) {
       setSavedBanner("Candidate saved to your shortlist.");
     }
-  }, [router.isReady, router.query.pillar, router.query.added, pillars]);
+    if (router.query.limitReached === "1") {
+      setShowUpgradeModal(true);
+    }
+  }, [
+    router.isReady,
+    router.query.pillar,
+    router.query.added,
+    router.query.limitReached,
+    pillars,
+  ]);
 
   useEffect(() => {
     const token =
@@ -184,22 +198,42 @@ export default function CompanyPoolsPage() {
       setLoading(true);
       setError(null);
       try {
-        const res = await apiFetch("/company-pools", {
-          headers: { Authorization: `Bearer ${token}` },
-        });
-        const data = await res.json().catch(() => ({}));
+        const [poolsRes, meRes] = await Promise.all([
+          apiFetch("/company-pools", {
+            headers: { Authorization: `Bearer ${token}` },
+          }),
+          apiFetch("/users/me", {
+            headers: { Authorization: `Bearer ${token}` },
+          }),
+        ]);
 
-        if (res.status === 404 && data?.code === "NO_COMPANY") {
+        const data = await poolsRes.json().catch(() => ({}));
+
+        if (poolsRes.status === 404 && data?.code === "NO_COMPANY") {
           router.replace("/CreateCompany?role=employer");
           return;
         }
 
-        if (!res.ok) {
+        if (!poolsRes.ok) {
           throw new Error(data?.error || "Failed to load saved candidates");
+        }
+
+        let premiumFlag = Boolean(
+          data?.isCompanyPremium ??
+            data?.is_company_premium ??
+            data?.company?.is_company_premium
+        );
+
+        if (meRes.ok) {
+          const meData = await meRes.json().catch(() => ({}));
+          if (typeof meData?.is_company_premium === "boolean") {
+            premiumFlag = meData.is_company_premium;
+          }
         }
 
         if (active) {
           setCompany(data.company || null);
+          setIsCompanyPremium(premiumFlag);
           const list: PooledCandidate[] = Array.isArray(data.candidates)
             ? data.candidates
             : [];
@@ -248,6 +282,14 @@ export default function CompanyPoolsPage() {
     });
     return counts;
   }, [candidates, pillars]);
+
+  const activePoolCount =
+    selectedPillar === "all"
+      ? countsByPillar.all || 0
+      : countsByPillar[selectedPillar] || 0;
+
+  const isAtPoolLimit =
+    !isCompanyPremium && activePoolCount >= FREE_POOL_CANDIDATE_LIMIT;
 
   const filteredCandidates = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -337,6 +379,10 @@ export default function CompanyPoolsPage() {
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
+        if (res.status === 403 && data?.code === "POOL_LIMIT_REACHED") {
+          setShowUpgradeModal(true);
+          return;
+        }
         alert(data?.error || "Failed to update saved candidate.");
         return;
       }
@@ -394,9 +440,14 @@ export default function CompanyPoolsPage() {
     : null;
 
   const manageJobsHref = company?.id
-  ? `/company/${company.id}#posted-jobs`
-  : "/CreateCompany?role=employer";
-  
+    ? `/company/${company.id}#posted-jobs`
+    : "/CreateCompany?role=employer";
+
+  const browseMoreHref =
+    selectedPillar === "all"
+      ? "/pipeline"
+      : `/pipeline?pool=${selectedPillar}`;
+
   return (
     <>
       <Head>
@@ -431,16 +482,24 @@ export default function CompanyPoolsPage() {
               >
                 Manage Posted Jobs
               </Link>
-              <Link
-                href={
-                  selectedPillar === "all"
-                    ? "/pipeline"
-                    : `/pipeline?pool=${selectedPillar}`
-                }
-                className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700 transition"
-              >
-                + Browse More Candidates
-              </Link>
+
+              {isAtPoolLimit ? (
+                <button
+                  type="button"
+                  onClick={() => setShowUpgradeModal(true)}
+                  className="rounded-lg bg-amber-600 px-4 py-2 text-sm font-semibold text-white hover:bg-amber-700 transition"
+                >
+                  Upgrade to Add More ($249/mo)
+                </button>
+              ) : (
+                <Link
+                  href={browseMoreHref}
+                  className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700 transition"
+                >
+                  + Browse More Candidates
+                </Link>
+              )}
+
               {company?.id && (
                 <Link
                   href={`/company/${company.id}`}
@@ -469,21 +528,73 @@ export default function CompanyPoolsPage() {
 
           {/* Company & Shortlist Overview */}
           <div className="rounded-2xl border border-gray-200 bg-white p-6 shadow-sm space-y-5">
-            <div>
-              <p className="text-xs font-semibold uppercase tracking-wide text-emerald-700">
-                {company?.name || "Your Company"} • Saved Candidate Shortlist
-              </p>
-              <h1 className="mt-1 text-2xl md:text-3xl font-extrabold text-blue-900">
-                {activePillarObj
-                  ? `Saved ${activePillarObj.short_label} Candidates`
-                  : "All Saved Candidates"}
-              </h1>
-              <p className="mt-1 text-sm text-gray-600">
-                Bookmark early-career matches from YPropel&apos;s talent
-                pipelines, view shared resumes, reach out directly, and keep
-                quick notes—no ATS workflow required.
-              </p>
+            <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-wide text-emerald-700">
+                  {company?.name || "Your Company"} • Saved Candidate Shortlist
+                </p>
+                <h1 className="mt-1 text-2xl md:text-3xl font-extrabold text-blue-900">
+                  {activePillarObj
+                    ? `Saved ${activePillarObj.short_label} Candidates`
+                    : "All Saved Candidates"}
+                </h1>
+                <p className="mt-1 text-sm text-gray-600">
+                  Bookmark early-career matches from YPropel&apos;s talent
+                  pipelines, view shared resumes, reach out directly, and keep
+                  quick notes—no ATS workflow required.
+                </p>
+              </div>
+
+              {/* X / 4 Candidates Counter Badge */}
+              <div className="shrink-0">
+                {isCompanyPremium ? (
+                  <span className="inline-flex items-center rounded-full bg-emerald-100 px-3.5 py-1.5 text-xs font-bold text-emerald-900">
+                    {activePoolCount} candidates in pool · Unlimited Plan
+                  </span>
+                ) : (
+                  <div className="flex items-center gap-2.5">
+                    <span
+                      className={`inline-flex items-center rounded-full px-3.5 py-1.5 text-xs font-bold ${
+                        isAtPoolLimit
+                          ? "bg-amber-100 text-amber-900 border border-amber-300"
+                          : "bg-blue-50 text-blue-900 border border-blue-200"
+                      }`}
+                    >
+                      {activePoolCount} / {FREE_POOL_CANDIDATE_LIMIT} candidates
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setShowUpgradeModal(true)}
+                      className="text-xs font-semibold text-blue-700 hover:underline"
+                    >
+                      Upgrade ($249/mo)
+                    </button>
+                  </div>
+                )}
+              </div>
             </div>
+
+            {/* Limit Reached Banner for Non-Subscribed Companies */}
+            {!isCompanyPremium && isAtPoolLimit && (
+              <div className="rounded-xl border border-amber-300 bg-amber-50 p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                <div className="text-sm text-amber-950">
+                  <strong>
+                    You&apos;ve reached {FREE_POOL_CANDIDATE_LIMIT} /{" "}
+                    {FREE_POOL_CANDIDATE_LIMIT} candidates
+                  </strong>{" "}
+                  on your current plan. Upgrade to the{" "}
+                  <strong>Pipeline &amp; Recruiting Plan ($249/mo)</strong> to add
+                  unlimited candidates and run pipeline outreach.
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowUpgradeModal(true)}
+                  className="shrink-0 rounded-lg bg-blue-900 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-950 transition"
+                >
+                  Unlock Unlimited Candidates
+                </button>
+              </div>
+            )}
 
             {/* Dynamic DB Pillar Tabs with Counts */}
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
@@ -502,25 +613,33 @@ export default function CompanyPoolsPage() {
                 </div>
               </button>
 
-              {pillars.map((p) => (
-                <button
-                  key={p.slug}
-                  type="button"
-                  onClick={() => handlePillarTab(p.slug)}
-                  className={`rounded-xl border p-3 text-left transition ${
-                    selectedPillar === p.slug
-                      ? "border-blue-900 bg-blue-900 text-white"
-                      : "border-gray-200 bg-gray-50 text-gray-800 hover:bg-gray-100"
-                  }`}
-                >
-                  <div className="text-xs font-semibold opacity-80 line-clamp-1">
-                    {p.short_label}
-                  </div>
-                  <div className="mt-1 text-xl font-extrabold">
-                    {countsByPillar[p.slug] || 0}
-                  </div>
-                </button>
-              ))}
+              {pillars.map((p) => {
+                const pCount = countsByPillar[p.slug] || 0;
+                return (
+                  <button
+                    key={p.slug}
+                    type="button"
+                    onClick={() => handlePillarTab(p.slug)}
+                    className={`rounded-xl border p-3 text-left transition ${
+                      selectedPillar === p.slug
+                        ? "border-blue-900 bg-blue-900 text-white"
+                        : "border-gray-200 bg-gray-50 text-gray-800 hover:bg-gray-100"
+                    }`}
+                  >
+                    <div className="text-xs font-semibold opacity-80 line-clamp-1">
+                      {p.short_label}
+                    </div>
+                    <div className="mt-1 flex items-baseline justify-between gap-2">
+                      <span className="text-xl font-extrabold">{pCount}</span>
+                      {!isCompanyPremium && (
+                        <span className="text-[11px] font-semibold opacity-75">
+                          {pCount}/{FREE_POOL_CANDIDATE_LIMIT}
+                        </span>
+                      )}
+                    </div>
+                  </button>
+                );
+              })}
             </div>
 
             {/* Search */}
@@ -563,11 +682,7 @@ export default function CompanyPoolsPage() {
               </p>
               <div className="pt-2">
                 <Link
-                  href={
-                    selectedPillar === "all"
-                      ? "/pipeline"
-                      : `/pipeline?pool=${selectedPillar}`
-                  }
+                  href={browseMoreHref}
                   className="inline-flex items-center rounded-lg bg-emerald-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700"
                 >
                   Browse Talent Pipelines →
@@ -742,6 +857,51 @@ export default function CompanyPoolsPage() {
             </div>
           )}
         </main>
+
+        {/* Upgrade Modal for 4-Candidate Pool Limit */}
+        {showUpgradeModal && (
+          <div
+            className="fixed inset-0 bg-black bg-opacity-50 flex justify-center items-center z-50 p-4"
+            onClick={() => setShowUpgradeModal(false)}
+          >
+            <div
+              className="bg-white p-6 rounded-2xl shadow-xl w-full max-w-md space-y-4"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <span className="inline-block rounded-full bg-amber-100 px-3 py-1 text-xs font-bold text-amber-900">
+                {FREE_POOL_CANDIDATE_LIMIT} / {FREE_POOL_CANDIDATE_LIMIT} Pool Limit Reached
+              </span>
+              <h2 className="text-xl font-bold text-blue-900">
+                Unlock Unlimited Candidates in Your Talent Pools
+              </h2>
+              <p className="text-sm text-gray-600">
+                Free ($0) and Single Post ($75) accounts include up to{" "}
+                <strong>{FREE_POOL_CANDIDATE_LIMIT} candidates per pool</strong>.
+                Upgrade to the{" "}
+                <strong>Pipeline &amp; Recruiting Plan ($249/mo)</strong> to save
+                unlimited candidates, run pipeline outreach, and post unlimited
+                active jobs.
+              </p>
+
+              <div className="flex justify-end gap-3 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setShowUpgradeModal(false)}
+                  className="rounded-lg border border-gray-300 px-4 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50"
+                >
+                  Stay on Current Plan
+                </button>
+                <button
+                  type="button"
+                  onClick={() => router.push("/subscription")}
+                  className="rounded-lg bg-blue-900 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-950"
+                >
+                  Upgrade to $249/mo
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
 
         {/* Read-Only Candidate Profile Modal (matches MembersDirectory) */}
         {viewingCandidate && (

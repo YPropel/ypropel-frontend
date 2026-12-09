@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { apiFetch } from "../apiClient";
 import { useRouter } from "next/router";
 
@@ -16,6 +16,7 @@ type City = { name: string };
 
 const PostJob = () => {
   const router = useRouter();
+  const hasProcessedReturnRef = useRef(false);
 
   const [companyId, setCompanyId] = useState<string | null>(null);
 
@@ -33,6 +34,8 @@ const PostJob = () => {
   const [planType, setPlanType] = useState("");
 
   const [error, setError] = useState<string | null>(null);
+  const [successMessage, setSuccessMessage] = useState<string | null>(null);
+  const [isFinalizingPayment, setIsFinalizingPayment] = useState(false);
   const [jobs, setJobs] = useState<any[]>([]);
 
   const [categories, setCategories] = useState<string[]>([]);
@@ -57,6 +60,114 @@ const PostJob = () => {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [router.query.companyId]);
+
+  // Auto-publish pendingJobPost after returning from Stripe $75 checkout
+  useEffect(() => {
+    if (!router.isReady || hasProcessedReturnRef.current) return;
+
+    const payment =
+      typeof router.query.payment === "string" ? router.query.payment : null;
+    const sessionId =
+      typeof router.query.session_id === "string"
+        ? router.query.session_id
+        : typeof router.query.sessionId === "string"
+        ? router.query.sessionId
+        : null;
+
+    if (payment === "canceled") {
+      hasProcessedReturnRef.current = true;
+      setError("Payment was canceled. Your job draft was not published.");
+      router.replace("/postjob", undefined, { shallow: true });
+      return;
+    }
+
+    if (payment !== "success" || !sessionId) return;
+
+    const rawPending = sessionStorage.getItem("pendingJobPost");
+    if (!rawPending) {
+      // Already consumed on a prior load; clean URL quietly
+      hasProcessedReturnRef.current = true;
+      router.replace("/postjob", undefined, { shallow: true });
+      return;
+    }
+
+    hasProcessedReturnRef.current = true;
+    sessionStorage.removeItem("pendingJobPost");
+
+    const finalizePaidJobPost = async () => {
+      const token = localStorage.getItem("token");
+      if (!token) {
+        setError("User is not logged in.");
+        return;
+      }
+
+      let pendingJob: Record<string, any>;
+      try {
+        pendingJob = JSON.parse(rawPending);
+      } catch {
+        setError("Saved job details could not be restored.");
+        return;
+      }
+
+      setIsFinalizingPayment(true);
+      setError(null);
+
+      try {
+        const response = await apiFetch("/companies/post-job", {
+          method: "POST",
+          body: JSON.stringify({
+            ...pendingJob,
+            planType: "pay_per_post",
+            sessionId,
+          }),
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+        });
+
+        const responseData = await response.json();
+
+        if (!response.ok) {
+          setError(
+            responseData.error ||
+              "Payment succeeded, but publishing the job failed. Please contact support."
+          );
+          return;
+        }
+
+        const cid = String(responseData.companyId || companyId || "");
+        if (cid) {
+          setCompanyId(cid);
+          localStorage.setItem("companyId", cid);
+
+          const refreshed = await apiFetch(`/companies/${cid}/jobs`, {
+            method: "GET",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${token}`,
+            },
+          });
+          if (refreshed.ok) {
+            const updated = await refreshed.json();
+            setJobs(Array.isArray(updated) ? updated : []);
+          }
+        }
+
+        setSuccessMessage(
+          "Payment confirmed! Your Single Post ($75) is now live for 30 days."
+        );
+      } catch {
+        setError("Something went wrong finalizing your paid job post.");
+      } finally {
+        setIsFinalizingPayment(false);
+        router.replace("/postjob", undefined, { shallow: true });
+      }
+    };
+
+    finalizePaidJobPost();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [router.isReady, router.query.payment, router.query.session_id, router.query.sessionId]);
 
   // redirect if subscription selected
   useEffect(() => {
@@ -167,6 +278,7 @@ const PostJob = () => {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    setSuccessMessage(null);
 
     const token = localStorage.getItem("token");
     if (!token) {
@@ -210,14 +322,18 @@ const PostJob = () => {
       planType,
     };
 
-    // Pay per post: go to Stripe checkout, DON'T expect job back
+    // Pay per post ($75): save draft and redirect to Stripe Checkout
     if (planType === "pay_per_post") {
       try {
         sessionStorage.setItem("pendingJobPost", JSON.stringify(jobData));
 
         const response = await apiFetch("/payment/create-checkout-session", {
           method: "POST",
-          headers: { Authorization: `Bearer ${token}` },
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({ planType: "pay_per_post" }),
         });
 
         if (response.ok) {
@@ -226,20 +342,23 @@ const PostJob = () => {
             window.location.href = url;
             return;
           } else {
+            sessionStorage.removeItem("pendingJobPost");
             setError("Failed to start payment session.");
           }
         } else {
+          sessionStorage.removeItem("pendingJobPost");
           const errorData = await response.json();
           setError(errorData.error || "Failed to start pay-per-post checkout.");
         }
       } catch {
+        sessionStorage.removeItem("pendingJobPost");
         setError("Something went wrong. Please try again later.");
       }
 
       return;
     }
 
-    // Free post
+    // Free post ($0)
     try {
       const response = await apiFetch("/companies/post-job", {
         method: "POST",
@@ -283,6 +402,7 @@ const PostJob = () => {
         setState("");
         setCity("");
         setPlanType("");
+        setSuccessMessage("Job posted successfully!");
       } else {
         const errorData = await response.json();
         setError(errorData.error || "Failed to post job");
@@ -321,6 +441,14 @@ const PostJob = () => {
   return (
     <div className="container mx-auto p-6">
       <h2 className="text-2xl font-bold">Post a Job</h2>
+      {isFinalizingPayment && (
+        <p className="text-blue-600 mt-2 font-medium">
+          Confirming your $75 payment and publishing your job post...
+        </p>
+      )}
+      {successMessage && (
+        <p className="text-green-600 mt-2 font-medium">{successMessage}</p>
+      )}
       {error && <p className="text-red-500 mt-2">{error}</p>}
 
       <form onSubmit={handleSubmit} className="space-y-4 mt-4">
@@ -496,14 +624,24 @@ const PostJob = () => {
             required
           >
             <option value="">Select a Plan</option>
-            <option value="free">Free Basic Post</option>
-            <option value="pay_per_post">Pay-Per-Post ($75 for 30 days)</option>
-            <option value="subscription">Monthly Subscription unlimited ($300)</option>
+            <option value="free">
+              Free ($0 — 1 active post, up to 4 candidates per pool)
+            </option>
+            <option value="pay_per_post">
+              Single Post ($75 — 1 featured post for 30 days, up to 4 candidates per pool)
+            </option>
+            <option value="subscription">
+              Pipeline &amp; Recruiting Plan ($249/mo — Unlimited active posts &amp; candidates)
+            </option>
           </select>
         </div>
 
-        <button type="submit" className="px-4 py-2 bg-blue-500 text-white">
-          Post Job
+        <button
+          type="submit"
+          disabled={isFinalizingPayment}
+          className="px-4 py-2 bg-blue-500 text-white disabled:opacity-50"
+        >
+          {planType === "pay_per_post" ? "Continue to $75 Checkout" : "Post Job"}
         </button>
       </form>
 
@@ -527,7 +665,10 @@ const PostJob = () => {
                     {job.apply_url}
                   </a>
                 </p>
-                <p><strong>Expiration Date:</strong> {job.expires_at ? new Date(job.expires_at).toLocaleString() : "-"}</p>
+                <p>
+                  <strong>Expiration Date:</strong>{" "}
+                  {job.expires_at ? new Date(job.expires_at).toLocaleString() : "No expiration"}
+                </p>
                 <p><strong>Active:</strong> {job.is_active ? "Yes" : "No"}</p>
 
                 <button

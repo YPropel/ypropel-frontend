@@ -5,6 +5,8 @@ import Link from "next/link";
 import { useRouter } from "next/router";
 import { apiFetch } from "../apiClient";
 
+const FREE_POOL_CANDIDATE_LIMIT = 4;
+
 export interface PipelinePillar {
   slug: string;
   label: string;
@@ -44,6 +46,13 @@ interface PipelineMember {
   includeInPipelines?: boolean;
   share_resume?: boolean;
   shareResume?: boolean;
+}
+
+interface SavedPoolEntry {
+  id: number;
+  candidate_user_id?: number;
+  user_id?: number;
+  pillar: string;
 }
 
 function normalizeList(value: unknown): string[] {
@@ -152,10 +161,64 @@ export default function EmployerPipelinePage() {
     null
   );
 
+  const [isCompanyPremium, setIsCompanyPremium] = useState(false);
+  const [savedEntries, setSavedEntries] = useState<SavedPoolEntry[]>([]);
+  const [upgradeModalPillar, setUpgradeModalPillar] = useState<string | null>(
+    null
+  );
+
   useEffect(() => {
-    if (typeof window !== "undefined") {
-      setIsSignedIn(Boolean(localStorage.getItem("token")));
-    }
+    const token =
+      typeof window !== "undefined" ? localStorage.getItem("token") : null;
+    setIsSignedIn(Boolean(token));
+
+    if (!token) return;
+
+    let active = true;
+    const loadEmployerPoolState = async () => {
+      try {
+        const [poolsRes, meRes] = await Promise.all([
+          apiFetch("/company-pools", {
+            headers: { Authorization: `Bearer ${token}` },
+          }),
+          apiFetch("/users/me", {
+            headers: { Authorization: `Bearer ${token}` },
+          }),
+        ]);
+
+        let premiumFlag = false;
+
+        if (poolsRes.ok) {
+          const poolData = await poolsRes.json().catch(() => ({}));
+          if (active && Array.isArray(poolData?.candidates)) {
+            setSavedEntries(poolData.candidates);
+          }
+          premiumFlag = Boolean(
+            poolData?.isCompanyPremium ??
+              poolData?.is_company_premium ??
+              poolData?.company?.is_company_premium
+          );
+        }
+
+        if (meRes.ok) {
+          const meData = await meRes.json().catch(() => ({}));
+          if (typeof meData?.is_company_premium === "boolean") {
+            premiumFlag = meData.is_company_premium;
+          }
+        }
+
+        if (active) {
+          setIsCompanyPremium(premiumFlag);
+        }
+      } catch (err) {
+        console.error("Failed to load employer pool limits:", err);
+      }
+    };
+
+    loadEmployerPoolState();
+    return () => {
+      active = false;
+    };
   }, []);
 
   // Load pillars from DB
@@ -222,10 +285,37 @@ export default function EmployerPipelinePage() {
     };
   }, []);
 
+  const pillarMap = useMemo(() => {
+    const map: Record<string, PipelinePillar> = {};
+    pillars.forEach((p) => {
+      map[p.slug] = p;
+    });
+    return map;
+  }, [pillars]);
+
   const activePillar = useMemo(
     () => pillars.find((p) => p.slug === selectedPool),
     [pillars, selectedPool]
   );
+
+  const savedCountsByPillar = useMemo(() => {
+    const counts: Record<string, number> = { all: savedEntries.length };
+    savedEntries.forEach((entry) => {
+      counts[entry.pillar] = (counts[entry.pillar] || 0) + 1;
+    });
+    return counts;
+  }, [savedEntries]);
+
+  const currentPoolSavedCount =
+    selectedPool === "all"
+      ? savedCountsByPillar.all || 0
+      : savedCountsByPillar[selectedPool] || 0;
+
+  const isSelectedPoolFull =
+    isSignedIn &&
+    !isCompanyPremium &&
+    selectedPool !== "all" &&
+    currentPoolSavedCount >= FREE_POOL_CANDIDATE_LIMIT;
 
   const filteredMembers = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -295,6 +385,24 @@ export default function EmployerPipelinePage() {
         ? inferBestPillarSlug(member, pillars)
         : selectedPool;
 
+    const alreadyInTargetPillar = savedEntries.some(
+      (entry) =>
+        Number(entry.candidate_user_id ?? entry.user_id) === Number(member.id) &&
+        entry.pillar === targetPillar
+    );
+
+    const targetCount = savedCountsByPillar[targetPillar] || 0;
+
+    // Client-side guard before hitting 5th candidate in a pool
+    if (
+      !isCompanyPremium &&
+      !alreadyInTargetPillar &&
+      targetCount >= FREE_POOL_CANDIDATE_LIMIT
+    ) {
+      setUpgradeModalPillar(targetPillar);
+      return;
+    }
+
     setAddingMemberId(member.id);
     try {
       const res = await apiFetch("/company-pools/add", {
@@ -313,6 +421,11 @@ export default function EmployerPipelinePage() {
 
       if (res.status === 404 && data?.code === "NO_COMPANY") {
         router.push("/CreateCompany?role=employer");
+        return;
+      }
+
+      if (res.status === 403 && data?.code === "POOL_LIMIT_REACHED") {
+        setUpgradeModalPillar(targetPillar);
         return;
       }
 
@@ -339,6 +452,10 @@ export default function EmployerPipelinePage() {
       setAddingMemberId(null);
     }
   };
+
+  const upgradeModalPillarLabel = upgradeModalPillar
+    ? pillarMap[upgradeModalPillar]?.short_label || upgradeModalPillar
+    : undefined;
 
   return (
     <>
@@ -372,10 +489,17 @@ export default function EmployerPipelinePage() {
               </Link>
               {isSignedIn && (
                 <Link
-                  href="/company-pools"
+                  href={
+                    selectedPool === "all"
+                      ? "/company-pools"
+                      : `/company-pools?pillar=${selectedPool}`
+                  }
                   className="rounded-lg border border-blue-900 bg-white px-4 py-2 text-sm font-semibold text-blue-900 hover:bg-blue-50"
                 >
                   Saved Candidates
+                  {!isCompanyPremium && selectedPool !== "all"
+                    ? ` (${currentPoolSavedCount}/${FREE_POOL_CANDIDATE_LIMIT})`
+                    : ""}
                 </Link>
               )}
               <Link
@@ -390,19 +514,57 @@ export default function EmployerPipelinePage() {
 
         <main className="mx-auto max-w-6xl px-4 py-8 space-y-6">
           <div className="rounded-2xl border border-gray-200 bg-white p-6 shadow-sm space-y-5">
-            <div>
-              <h1 className="text-2xl md:text-3xl font-extrabold text-blue-900">
-                {activePillar
-                  ? `${activePillar.label} Pipeline`
-                  : "All Active Early-Career Pipelines"}
-              </h1>
-              <p className="mt-1 text-sm text-gray-600">
-                Showing early-career candidates (0–5 yrs) who toggled{" "}
-                <strong className="text-gray-800">
-                  “Include Me in Company Pipelines &amp; Share My Resume”
-                </strong>{" "}
-                and selected this track in their target roles.
-              </p>
+            <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
+              <div>
+                <h1 className="text-2xl md:text-3xl font-extrabold text-blue-900">
+                  {activePillar
+                    ? `${activePillar.label} Pipeline`
+                    : "All Active Early-Career Pipelines"}
+                </h1>
+                <p className="mt-1 text-sm text-gray-600">
+                  Showing early-career candidates (0–5 yrs) who toggled{" "}
+                  <strong className="text-gray-800">
+                    “Include Me in Company Pipelines &amp; Share My Resume”
+                  </strong>{" "}
+                  and selected this track in their target roles.
+                </p>
+              </div>
+
+              {/* X / 4 Pool Capacity Counter for Signed-In Employers */}
+              {isSignedIn && (
+                <div className="shrink-0">
+                  {isCompanyPremium ? (
+                    <span className="inline-flex items-center rounded-full bg-emerald-100 px-3 py-1.5 text-xs font-bold text-emerald-900">
+                      {currentPoolSavedCount} saved · Unlimited Plan
+                    </span>
+                  ) : selectedPool !== "all" ? (
+                    <div className="flex items-center gap-2">
+                      <span
+                        className={`inline-flex items-center rounded-full px-3 py-1.5 text-xs font-bold ${
+                          isSelectedPoolFull
+                            ? "bg-amber-100 text-amber-900 border border-amber-300"
+                            : "bg-blue-50 text-blue-900 border border-blue-200"
+                        }`}
+                      >
+                        Pool: {currentPoolSavedCount} / {FREE_POOL_CANDIDATE_LIMIT} candidates
+                      </span>
+                      {isSelectedPoolFull && (
+                        <button
+                          type="button"
+                          onClick={() => setUpgradeModalPillar(selectedPool)}
+                          className="text-xs font-semibold text-blue-700 hover:underline"
+                        >
+                          Upgrade ($249/mo)
+                        </button>
+                      )}
+                    </div>
+                  ) : (
+                    <span className="inline-flex items-center rounded-full bg-blue-50 border border-blue-200 px-3 py-1.5 text-xs font-bold text-blue-900">
+                      Up to {FREE_POOL_CANDIDATE_LIMIT} candidates per pool
+                    </span>
+                  )}
+                </div>
+              )}
             </div>
 
             {/* Dynamic DB Pillar Filter Pills */}
@@ -418,20 +580,26 @@ export default function EmployerPipelinePage() {
               >
                 All Pipelines
               </button>
-              {pillars.map((p) => (
-                <button
-                  key={p.slug}
-                  type="button"
-                  onClick={() => handlePoolChange(p.slug)}
-                  className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
-                    selectedPool === p.slug
-                      ? "bg-blue-900 text-white"
-                      : "bg-gray-100 text-gray-700 hover:bg-gray-200"
-                  }`}
-                >
-                  {p.short_label}
-                </button>
-              ))}
+              {pillars.map((p) => {
+                const savedInPillar = savedCountsByPillar[p.slug] || 0;
+                return (
+                  <button
+                    key={p.slug}
+                    type="button"
+                    onClick={() => handlePoolChange(p.slug)}
+                    className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
+                      selectedPool === p.slug
+                        ? "bg-blue-900 text-white"
+                        : "bg-gray-100 text-gray-700 hover:bg-gray-200"
+                    }`}
+                  >
+                    {p.short_label}
+                    {isSignedIn && !isCompanyPremium && savedInPillar > 0
+                      ? ` (${savedInPillar}/${FREE_POOL_CANDIDATE_LIMIT})`
+                      : ""}
+                  </button>
+                );
+              })}
             </div>
 
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
@@ -509,6 +677,18 @@ export default function EmployerPipelinePage() {
                 const skills = normalizeList(member.skills ?? "");
                 const resumeLink = getResumeUrl(member);
                 const isAdding = addingMemberId === member.id;
+
+                const targetPillarForMember =
+                  selectedPool === "all"
+                    ? inferBestPillarSlug(member, pillars)
+                    : selectedPool;
+
+                const isAlreadySaved = savedEntries.some(
+                  (entry) =>
+                    Number(entry.candidate_user_id ?? entry.user_id) ===
+                      Number(member.id) &&
+                    entry.pillar === targetPillarForMember
+                );
 
                 return (
                   <div
@@ -599,14 +779,25 @@ export default function EmployerPipelinePage() {
                         </span>
                       )}
 
-                      <button
-                        type="button"
-                        disabled={isAdding}
-                        onClick={() => handleAddToCompanyPool(member)}
-                        className="rounded-lg bg-blue-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-950 disabled:opacity-60"
-                      >
-                        {isAdding ? "Saving..." : "Save Candidate"}
-                      </button>
+                      {isAlreadySaved ? (
+                        <Link
+                          href={`/company-pools?pillar=${encodeURIComponent(
+                            targetPillarForMember
+                          )}`}
+                          className="rounded-lg border border-emerald-600 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-100"
+                        >
+                          Saved ✓
+                        </Link>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={isAdding}
+                          onClick={() => handleAddToCompanyPool(member)}
+                          className="rounded-lg bg-blue-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-950 disabled:opacity-60"
+                        >
+                          {isAdding ? "Saving..." : "Save Candidate"}
+                        </button>
+                      )}
                     </div>
                   </div>
                 );
@@ -614,6 +805,52 @@ export default function EmployerPipelinePage() {
             </div>
           )}
         </main>
+
+        {/* Upgrade Modal when hitting 4-candidate limit */}
+        {upgradeModalPillar && (
+          <div
+            className="fixed inset-0 bg-black bg-opacity-50 flex justify-center items-center z-50 p-4"
+            onClick={() => setUpgradeModalPillar(null)}
+          >
+            <div
+              className="bg-white p-6 rounded-2xl shadow-xl w-full max-w-md space-y-4"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <span className="inline-block rounded-full bg-amber-100 px-3 py-1 text-xs font-bold text-amber-900">
+                {FREE_POOL_CANDIDATE_LIMIT} / {FREE_POOL_CANDIDATE_LIMIT} Candidates Saved
+              </span>
+              <h2 className="text-xl font-bold text-blue-900">
+                Upgrade to Add More Candidates
+              </h2>
+              <p className="text-sm text-gray-600">
+                {upgradeModalPillarLabel
+                  ? `You've reached the ${FREE_POOL_CANDIDATE_LIMIT}-candidate limit for your ${upgradeModalPillarLabel} pool on your current plan. `
+                  : `You've reached the ${FREE_POOL_CANDIDATE_LIMIT}-candidate pool limit on your current plan. `}
+                Upgrade to the{" "}
+                <strong>Pipeline &amp; Recruiting Plan ($249/mo)</strong> to save
+                unlimited candidates across every track, run pipeline outreach,
+                and post unlimited active jobs.
+              </p>
+
+              <div className="flex justify-end gap-3 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setUpgradeModalPillar(null)}
+                  className="rounded-lg border border-gray-300 px-4 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50"
+                >
+                  Maybe Later
+                </button>
+                <button
+                  type="button"
+                  onClick={() => router.push("/subscription")}
+                  className="rounded-lg bg-blue-900 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-950"
+                >
+                  Upgrade to $249/mo
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
     </>
   );
