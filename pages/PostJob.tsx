@@ -55,11 +55,11 @@ const PostJob = () => {
     const storedCompanyId = localStorage.getItem("companyId");
     if (storedCompanyId) {
       setCompanyId(storedCompanyId);
-    } else {
+    } else if (router.isReady && router.query.payment !== "success") {
       setError("Company ID is required. Please navigate from your company page.");
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [router.query.companyId]);
+  }, [router.isReady, router.query.companyId, router.query.payment]);
 
   // Auto-publish pendingJobPost after returning from Stripe $75 checkout
   useEffect(() => {
@@ -74,8 +74,10 @@ const PostJob = () => {
         ? router.query.sessionId
         : null;
 
-    if (payment === "canceled") {
+    if (payment === "cancelled" || payment === "canceled") {
       hasProcessedReturnRef.current = true;
+      localStorage.removeItem("pendingJobPost");
+      sessionStorage.removeItem("pendingJobPost");
       setError("Payment was canceled. Your job draft was not published.");
       router.replace("/postjob", undefined, { shallow: true });
       return;
@@ -83,21 +85,22 @@ const PostJob = () => {
 
     if (payment !== "success" || !sessionId) return;
 
-    const rawPending = sessionStorage.getItem("pendingJobPost");
+    const rawPending =
+      localStorage.getItem("pendingJobPost") ||
+      sessionStorage.getItem("pendingJobPost");
+
     if (!rawPending) {
-      // Already consumed on a prior load; clean URL quietly
       hasProcessedReturnRef.current = true;
       router.replace("/postjob", undefined, { shallow: true });
       return;
     }
 
     hasProcessedReturnRef.current = true;
-    sessionStorage.removeItem("pendingJobPost");
 
     const finalizePaidJobPost = async () => {
       const token = localStorage.getItem("token");
       if (!token) {
-        setError("User is not logged in.");
+        setError("Session expired. Please log in again and continue.");
         return;
       }
 
@@ -105,6 +108,8 @@ const PostJob = () => {
       try {
         pendingJob = JSON.parse(rawPending);
       } catch {
+        localStorage.removeItem("pendingJobPost");
+        sessionStorage.removeItem("pendingJobPost");
         setError("Saved job details could not be restored.");
         return;
       }
@@ -135,6 +140,9 @@ const PostJob = () => {
           );
           return;
         }
+
+        localStorage.removeItem("pendingJobPost");
+        sessionStorage.removeItem("pendingJobPost");
 
         const cid = String(responseData.companyId || companyId || "");
         if (cid) {
@@ -325,7 +333,7 @@ const PostJob = () => {
     // Pay per post ($75): save draft and redirect to Stripe Checkout
     if (planType === "pay_per_post") {
       try {
-        sessionStorage.setItem("pendingJobPost", JSON.stringify(jobData));
+        localStorage.setItem("pendingJobPost", JSON.stringify(jobData));
 
         const response = await apiFetch("/payment/create-checkout-session", {
           method: "POST",
@@ -333,7 +341,7 @@ const PostJob = () => {
             "Content-Type": "application/json",
             Authorization: `Bearer ${token}`,
           },
-          body: JSON.stringify({ planType: "pay_per_post" }),
+          body: JSON.stringify({ planType: "pay_per_post", jobData }),
         });
 
         if (response.ok) {
@@ -342,16 +350,16 @@ const PostJob = () => {
             window.location.href = url;
             return;
           } else {
-            sessionStorage.removeItem("pendingJobPost");
+            localStorage.removeItem("pendingJobPost");
             setError("Failed to start payment session.");
           }
         } else {
-          sessionStorage.removeItem("pendingJobPost");
+          localStorage.removeItem("pendingJobPost");
           const errorData = await response.json();
           setError(errorData.error || "Failed to start pay-per-post checkout.");
         }
       } catch {
-        sessionStorage.removeItem("pendingJobPost");
+        localStorage.removeItem("pendingJobPost");
         setError("Something went wrong. Please try again later.");
       }
 
