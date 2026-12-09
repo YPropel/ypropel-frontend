@@ -3,11 +3,13 @@ import { useRouter } from "next/router";
 import { apiFetch } from "../apiClient";
 
 const PostJobSuccess = () => {
+    
   const router = useRouter();
   const hasProcessedRef = useRef(false);
 
   const [status, setStatus] = useState<"loading" | "success" | "error">("loading");
   const [message, setMessage] = useState("Confirming your $75 payment and publishing your job...");
+  const [companyId, setCompanyId] = useState<string | null>(null);
 
   useEffect(() => {
     if (!router.isReady || hasProcessedRef.current) return;
@@ -72,8 +74,10 @@ const PostJobSuccess = () => {
         localStorage.removeItem("pendingJobPost");
         sessionStorage.removeItem("pendingJobPost");
 
-        if (data.companyId) {
-          localStorage.setItem("companyId", String(data.companyId));
+       if (data.companyId) {
+          const cid = String(data.companyId);
+          setCompanyId(cid);
+          localStorage.setItem("companyId", cid);
         }
 
         setStatus("success");
@@ -96,12 +100,15 @@ const PostJobSuccess = () => {
         </>
       )}
 
-      {status === "success" && (
+    {status === "success" && (
         <>
           <h2 className="text-2xl font-bold text-green-600">Job Published!</h2>
           <p className="text-gray-700 mt-3">{message}</p>
           <button
-            onClick={() => router.push("/postjob")}
+            onClick={() => {
+              const cid = companyId || localStorage.getItem("companyId");
+              window.location.href = cid ? `/postjob?companyId=${cid}` : "/postjob";
+            }}
             className="mt-6 px-5 py-2 bg-blue-600 text-white rounded hover:bg-blue-700"
           >
             Back to Manage Jobs
@@ -114,7 +121,10 @@ const PostJobSuccess = () => {
           <h2 className="text-2xl font-bold text-red-600">Publishing Issue</h2>
           <p className="text-gray-700 mt-3">{message}</p>
           <button
-            onClick={() => router.push("/postjob")}
+            onClick={() => {
+              const cid = companyId || localStorage.getItem("companyId");
+              window.location.href = cid ? `/postjob?companyId=${cid}` : "/postjob";
+            }}
             className="mt-6 px-5 py-2 bg-gray-800 text-white rounded hover:bg-gray-900"
           >
             Return to Post Job
