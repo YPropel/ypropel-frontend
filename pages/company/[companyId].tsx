@@ -349,10 +349,10 @@ const CompanyDetailsPage = () => {
       {userOwnsCompany && (
         <div className="flex items-center justify-between">
           <Link
-            href="/company-pools"
+            href="/pipeline"
             className="text-sm font-semibold text-blue-900 hover:underline"
           >
-            &larr; Back to Saved Candidates Shortlist
+            &larr; Build your company open pipeline candidates pool
           </Link>
         </div>
       )}
