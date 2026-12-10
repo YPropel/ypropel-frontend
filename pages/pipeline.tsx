@@ -481,8 +481,8 @@ export default function EmployerPipelinePage() {
             </div>
 
             <div className="flex items-center gap-3">
-              <Link
-                href="/employer"
+             <Link
+                href="/company-pools"
                 className="text-sm font-medium text-gray-700 hover:text-blue-900"
               >
                 ← Employer Overview
