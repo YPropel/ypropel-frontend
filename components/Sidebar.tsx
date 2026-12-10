@@ -1,5 +1,6 @@
 import { apiFetch } from "../apiClient"; // Adjust path as needed
 import Link from "next/link";
+import { useRouter } from "next/router";
 import { useEffect, useState } from "react";
 import {
   FaHome,
@@ -11,15 +12,14 @@ import {
   FaGraduationCap,
   FaSchool,
   FaUserGraduate,
-  FaUniversity,
   FaCalendarAlt,
   FaNewspaper as FaArticles,
   FaTools,
   FaUsers,
   FaUser,
-  FaInfoCircle,
   FaBuilding,
   FaPlusCircle,
+  FaIdBadge,
 } from "react-icons/fa";
 
 type UserProfile = {
@@ -28,7 +28,14 @@ type UserProfile = {
   experience_level?: string;
 };
 
-const sidebarMenu = [
+type MenuItem = {
+  label: string;
+  href?: string;
+  icon: React.ReactNode;
+  action?: "viewCompanyProfile";
+};
+
+const sidebarMenu: { title: string; items: MenuItem[] }[] = [
   {
     title: "Students' & Early-Career Resources",
     items: [
@@ -44,7 +51,7 @@ const sidebarMenu = [
       { label: "Jobs Fair", href: "/job-fairs", icon: <FaCalendarAlt /> },
       { label: "Articles", href: "/articles", icon: <FaArticles /> },
       { label: "Freelance", href: "/freelance", icon: <FaTools /> },
-       { label: "Members Directory", href: "/members", icon: <FaUsers /> },
+      { label: "Members Directory", href: "/members", icon: <FaUsers /> },
     ],
   },
   {
@@ -52,7 +59,12 @@ const sidebarMenu = [
     items: [
       { label: "Companies", href: "/companies", icon: <FaBuilding /> },
       { label: "Create Your Company Profile", href: "/CreateCompany", icon: <FaPlusCircle /> },
-      { label: "My Company Pools", href: "/company-pools", icon: <FaUsers/> }
+      {
+        label: "View Your Company Profile",
+        icon: <FaIdBadge />,
+        action: "viewCompanyProfile",
+      },
+      { label: "My Company Pools", href: "/company-pools", icon: <FaUsers /> },
     ],
   },
   {
@@ -66,8 +78,10 @@ const sidebarMenu = [
 const navyColor = "#001F54"; // Navy hex color
 
 export default function Sidebar() {
+  const router = useRouter();
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [userId, setUserId] = useState<string | null>(null);
+  const [checkingCompany, setCheckingCompany] = useState(false);
 
   const fetchProfile = async (id: string | null) => {
     if (!id) {
@@ -101,6 +115,7 @@ export default function Sidebar() {
     const onLogout = () => {
       setUserId(null);
       setProfile(null);
+      localStorage.removeItem("companyId");
     };
     window.addEventListener("logout", onLogout);
 
@@ -122,6 +137,7 @@ export default function Sidebar() {
           fetchProfile(newId);
         } else {
           setProfile(null);
+          localStorage.removeItem("companyId");
         }
       }
     }
@@ -129,8 +145,10 @@ export default function Sidebar() {
     function onLogout() {
       setUserId(null);
       setProfile(null);
+      localStorage.removeItem("companyId");
     }
     function onLogin() {
+      localStorage.removeItem("companyId");
       const newId = localStorage.getItem("userId");
       setUserId(newId);
       if (newId) {
@@ -155,6 +173,67 @@ export default function Sidebar() {
       window.removeEventListener("profileUpdated", onProfileUpdated);
     };
   }, [userId]);
+
+  const handleViewCompanyProfile = async () => {
+    if (checkingCompany) return;
+
+    const token = localStorage.getItem("token");
+    const currentUserId = userId || localStorage.getItem("userId");
+
+    if (!token || !currentUserId) {
+      router.push("/CreateCompany");
+      return;
+    }
+
+    setCheckingCompany(true);
+    try {
+      // 1. Check cached companyId first and verify ownership
+      const cachedCompanyId = localStorage.getItem("companyId");
+      if (
+        cachedCompanyId &&
+        cachedCompanyId !== "null" &&
+        cachedCompanyId !== "undefined"
+      ) {
+        const checkRes = await apiFetch(`/companies/${cachedCompanyId}`, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        if (checkRes.ok) {
+          const comp = await checkRes.json();
+          if (comp?.id && String(comp.user_id) === String(currentUserId)) {
+            router.push(`/company/${comp.id}`);
+            return;
+          }
+        }
+        localStorage.removeItem("companyId");
+      }
+
+      // 2. Otherwise look up the user's company from the companies list
+      const listRes = await apiFetch("/companies", {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+
+      if (listRes.ok) {
+        const companies = await listRes.json();
+        if (Array.isArray(companies)) {
+          const myCompany = companies.find(
+            (c: any) => String(c.user_id) === String(currentUserId)
+          );
+          if (myCompany?.id) {
+            localStorage.setItem("companyId", String(myCompany.id));
+            router.push(`/company/${myCompany.id}`);
+            return;
+          }
+        }
+      }
+
+      // 3. No company found for this user -> go to CreateCompany
+      router.push("/CreateCompany");
+    } catch {
+      router.push("/CreateCompany");
+    } finally {
+      setCheckingCompany(false);
+    }
+  };
 
   return (
     <aside className="w-64 p-4 bg-white border-r border-gray-200 min-h-screen">
@@ -194,14 +273,29 @@ export default function Sidebar() {
           <ul className="space-y-2">
             {section.items.map((item, subIdx) => (
               <li key={subIdx}>
-                <Link
-                  href={item.href}
-                  className="flex items-center gap-2 hover:underline"
-                  style={{ color: navyColor }}
-                >
-                  <span className="text-lg">{item.icon}</span>
-                  <span>{item.label}</span>
-                </Link>
+                {item.action === "viewCompanyProfile" ? (
+                  <button
+                    type="button"
+                    onClick={handleViewCompanyProfile}
+                    disabled={checkingCompany}
+                    className="flex items-center gap-2 text-left hover:underline disabled:opacity-60"
+                    style={{ color: navyColor }}
+                  >
+                    <span className="text-lg">{item.icon}</span>
+                    <span>
+                      {checkingCompany ? "Opening Company..." : item.label}
+                    </span>
+                  </button>
+                ) : (
+                  <Link
+                    href={item.href || "/"}
+                    className="flex items-center gap-2 hover:underline"
+                    style={{ color: navyColor }}
+                  >
+                    <span className="text-lg">{item.icon}</span>
+                    <span>{item.label}</span>
+                  </Link>
+                )}
               </li>
             ))}
           </ul>
