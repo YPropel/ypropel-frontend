@@ -234,16 +234,7 @@ const CreateCompany = () => {
   }
 
   return (
-    <div className="min-h-screen bg-gray-50 px-4 py-10">
-      <div className="mx-auto max-w-3xl">
-        <div className="mb-4 flex items-center justify-between text-sm">
-          <Link href="/employers" className="text-blue-900 hover:underline font-medium">
-            ← Back to For Employers
-          </Link>
-          <Link href="/" className="text-gray-500 hover:text-gray-800">
-            YPropel Home
-          </Link>
-        </div>
+   
 
         <div className="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm">
           <div className="bg-gradient-to-r from-blue-900 to-blue-600 px-6 py-8 text-white sm:px-10">
