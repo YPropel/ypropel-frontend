@@ -344,19 +344,7 @@ const CompanyDetailsPage = () => {
   const userOwnsCompany = String(company.user_id) === String(loggedInUserId);
 
   return (
-    <div className="container mx-auto max-w-5xl p-6 space-y-8">
-      {/* Top Navigation */}
-      {userOwnsCompany && (
-        <div className="flex items-center justify-between">
-          <Link
-            href="/pipeline"
-            className="text-sm font-semibold text-blue-900 hover:underline"
-          >
-            &larr; Build your company open pipeline candidates pool
-          </Link>
-        </div>
-      )}
-
+   <div className="container mx-auto max-w-5xl p-6 space-y-8">
       {/* Company Profile Card */}
       <div className="rounded-xl border border-gray-200 bg-white p-6 shadow-sm space-y-4">
         <div>
@@ -391,6 +379,13 @@ const CompanyDetailsPage = () => {
               + Add Job
             </button>
 
+            <Link
+              href="/pipeline"
+              className="rounded-lg bg-blue-900 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-950"
+            >
+              Build Your Company Open Pipeline Candidates Pool
+            </Link>
+
             <button
               onClick={handleDeleteCompany}
               className="rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-700"
@@ -417,7 +412,6 @@ const CompanyDetailsPage = () => {
           </div>
         )}
       </div>
-
       {/* Posted Open Roles Section */}
       <div
         id="posted-jobs"
