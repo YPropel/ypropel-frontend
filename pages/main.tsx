@@ -129,6 +129,37 @@ interface JobFair {
   [key: string]: any;
 }
 
+// Detect random keyboard-mash bot names (e.g. "Pkjxy Wqnpaqf", "Xtrgshnq Sexzdbvi")
+function looksLikeRandomMash(rawName: string): boolean {
+  const tokens = rawName
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+  if (tokens.length === 0) return true;
+
+  const allowedClusters = [
+    "sch",
+    "tch",
+    "ght",
+    "chr",
+    "str",
+    "thr",
+    "nth",
+    "rth",
+    "ndy",
+    "lph",
+  ];
+
+  return tokens.some((word) => {
+    const cleaned = word.toLowerCase().replace(/[^a-z]/g, "");
+    if (!cleaned) return true;
+    const consonantRuns = cleaned.match(/[^aeiouy]{4,}/g) || [];
+    return consonantRuns.some(
+      (run) => !allowedClusters.some((cluster) => run.includes(cluster))
+    );
+  });
+}
+
 export default function LandingPage({
   defaultAuthMode = "login",
 }: LandingPageProps) {
@@ -149,6 +180,10 @@ export default function LandingPage({
   });
   const [forgotEmail, setForgotEmail] = useState("");
   const router = useRouter();
+
+  // Bot protection state
+  const [honeypot, setHoneypot] = useState("");
+  const [formMountedAt, setFormMountedAt] = useState<number>(() => Date.now());
 
   // Employer portal link destination
   const [employerHref, setEmployerHref] = useState("/employers");
@@ -432,6 +467,22 @@ export default function LandingPage({
     setSignUpError(null);
     setResendMessage(null);
 
+    const elapsedMs = Date.now() - formMountedAt;
+
+    if (honeypot.trim() !== "") {
+      setSignUpError("Unable to complete sign-up. Please try again.");
+      return;
+    }
+    if (elapsedMs < 2500) {
+      setSignUpError(
+        "Please take a moment to complete your details before submitting."
+      );
+      return;
+    }
+    if (looksLikeRandomMash(signUpData.name)) {
+      setSignUpError("Please enter your real full name.");
+      return;
+    }
     if (signUpData.password.length < 7) {
       setSignUpError("Password must be at least 7 characters.");
       return;
@@ -456,6 +507,8 @@ export default function LandingPage({
           experience_level: signUpData.experienceLevel,
           accountType: "member",
           redirectTo: getRedirectTarget(),
+          website: honeypot,
+          elapsedMs,
         }),
       });
       const data = await res.json().catch(() => ({}));
@@ -539,6 +592,7 @@ export default function LandingPage({
     setResendMessage(null);
     setLoginUnverifiedEmail(null);
     setVerificationSent(false);
+    setFormMountedAt(Date.now());
     setView(mode === "signup" ? AuthView.SignUp : AuthView.Login);
     setShowAuthModal(true);
   };
@@ -613,6 +667,7 @@ export default function LandingPage({
             setSignUpError(null);
             setResendMessage(null);
             setLoginUnverifiedEmail(null);
+            setFormMountedAt(Date.now());
             setView(AuthView.SignUp);
           }}
           className={`flex-1 py-2.5 text-center font-semibold text-sm ${
@@ -743,6 +798,24 @@ export default function LandingPage({
                     </option>
                   ))}
                 </select>
+
+                {/* Off-screen honeypot trap for automated signup bots */}
+                <input
+                  type="text"
+                  name="website"
+                  value={honeypot}
+                  onChange={(e) => setHoneypot(e.target.value)}
+                  tabIndex={-1}
+                  autoComplete="off"
+                  aria-hidden="true"
+                  style={{
+                    position: "absolute",
+                    left: "-9999px",
+                    opacity: 0,
+                    height: 0,
+                  }}
+                />
+
                 <button
                   type="submit"
                   className="w-full bg-emerald-600 hover:bg-emerald-700 text-white py-2.5 rounded-lg font-semibold text-sm transition"
