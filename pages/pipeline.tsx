@@ -229,18 +229,28 @@ export default function EmployerPipelinePage() {
       .catch((err) => console.error("Failed to load pipeline pillars:", err));
   }, []);
 
-  // Sync URL ?pool= with loaded pillars
+  // Only include pillars that currently have at least one opted-in candidate
+  const activePillars = useMemo(() => {
+    if (pillars.length === 0) return [];
+    if (members.length === 0) return [];
+    return pillars.filter((p) => members.some((m) => matchesPillar(m, p)));
+  }, [pillars, members]);
+
+  // Sync URL ?pool= with loaded pillars; reset to "all" if the chosen pillar has no candidates
   useEffect(() => {
     if (!router.isReady) return;
     const rawPool = String(router.query.pool || "all").toLowerCase();
     if (rawPool === "all") {
       setSelectedPool("all");
-    } else if (pillars.length === 0 || pillars.some((p) => p.slug === rawPool)) {
+    } else if (pillars.length === 0 || loading) {
+      setSelectedPool(rawPool);
+    } else if (activePillars.some((p) => p.slug === rawPool)) {
       setSelectedPool(rawPool);
     } else {
       setSelectedPool("all");
+      router.replace("/pipeline", undefined, { shallow: true });
     }
-  }, [router.isReady, router.query.pool, pillars]);
+  }, [router.isReady, router.query.pool, pillars, activePillars, loading, router]);
 
   // Load opted-in members
   useEffect(() => {
@@ -294,8 +304,8 @@ export default function EmployerPipelinePage() {
   }, [pillars]);
 
   const activePillar = useMemo(
-    () => pillars.find((p) => p.slug === selectedPool),
-    [pillars, selectedPool]
+    () => activePillars.find((p) => p.slug === selectedPool),
+    [activePillars, selectedPool]
   );
 
   const savedCountsByPillar = useMemo(() => {
@@ -382,7 +392,7 @@ export default function EmployerPipelinePage() {
 
     const targetPillar =
       selectedPool === "all"
-        ? inferBestPillarSlug(member, pillars)
+        ? inferBestPillarSlug(member, activePillars.length > 0 ? activePillars : pillars)
         : selectedPool;
 
     const alreadyInTargetPillar = savedEntries.some(
@@ -467,7 +477,7 @@ export default function EmployerPipelinePage() {
         <header className="bg-white border-b border-gray-200">
           <div className="mx-auto max-w-6xl px-4 py-4 flex flex-wrap items-center justify-between gap-4">
             <div className="flex items-center gap-3">
-              <Link href="/employer" className="flex items-center gap-2.5">
+              <Link href="/company-pools" className="flex items-center gap-2.5">
                 <img
                   src="/ypropel-logo.png"
                   alt="YPropel"
@@ -481,7 +491,7 @@ export default function EmployerPipelinePage() {
             </div>
 
             <div className="flex items-center gap-3">
-             <Link
+              <Link
                 href="/company-pools"
                 className="text-sm font-medium text-gray-700 hover:text-blue-900"
               >
@@ -567,7 +577,7 @@ export default function EmployerPipelinePage() {
               )}
             </div>
 
-            {/* Dynamic DB Pillar Filter Pills */}
+            {/* Dynamic DB Pillar Filter Pills (only pillars with candidates) */}
             <div className="flex flex-wrap gap-2">
               <button
                 type="button"
@@ -580,7 +590,7 @@ export default function EmployerPipelinePage() {
               >
                 All Pipelines
               </button>
-              {pillars.map((p) => {
+              {activePillars.map((p) => {
                 const savedInPillar = savedCountsByPillar[p.slug] || 0;
                 return (
                   <button
@@ -680,7 +690,10 @@ export default function EmployerPipelinePage() {
 
                 const targetPillarForMember =
                   selectedPool === "all"
-                    ? inferBestPillarSlug(member, pillars)
+                    ? inferBestPillarSlug(
+                        member,
+                        activePillars.length > 0 ? activePillars : pillars
+                      )
                     : selectedPool;
 
                 const isAlreadySaved = savedEntries.some(
