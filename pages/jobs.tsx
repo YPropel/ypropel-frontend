@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react";
 import { useRouter } from "next/router";
 import Link from "next/link";
 import { apiFetch } from "../apiClient";
+import { EasyApplyModal } from "../components/EasyApplyModal";
 
 type Job = {
   id: number;
@@ -12,7 +13,7 @@ type Job = {
   posted_at: string;
   description?: string;
   requirements?: string;
-  apply_url?: string;
+  apply_url?: string | null;
   country?: string;
   state?: string;
   city?: string;
@@ -65,6 +66,8 @@ export default function JobsPage() {
   const [error, setError] = useState<string | null>(null);
   const [expandedJobId, setExpandedJobId] = useState<number | null>(null);
   const [isGuest, setIsGuest] = useState(false);
+  const [appliedJobIds, setAppliedJobIds] = useState<number[]>([]);
+  const [easyApplyJob, setEasyApplyJob] = useState<Job | null>(null);
 
   // Compute other job types for links (exclude current)
   const otherJobTypes = JOB_TYPES.filter((jt) => jt.value !== currentType);
@@ -365,6 +368,8 @@ export default function JobsPage() {
             const { preview: descriptionPreview, isTruncated } =
               getPreviewDescription(job.description);
             const jobReturnPath = `/jobs/${job.id}`;
+            const hasExternalUrl = Boolean(job.apply_url && job.apply_url.trim());
+            const isApplied = appliedJobIds.includes(job.id);
 
             return (
               <li
@@ -470,9 +475,9 @@ export default function JobsPage() {
                           </>
                         )}
 
-                        {job.apply_url && (
+                        {hasExternalUrl ? (
                           <a
-                            href={job.apply_url}
+                            href={job.apply_url!}
                             target="_blank"
                             rel="noopener noreferrer"
                             onClick={async (e) => {
@@ -488,6 +493,18 @@ export default function JobsPage() {
                           >
                             Apply Now
                           </a>
+                        ) : isApplied ? (
+                          <span className="inline-block rounded bg-emerald-100 px-4 py-2 text-sm font-semibold text-emerald-800">
+                            Applied ✓
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setEasyApplyJob(job)}
+                            className="inline-block bg-emerald-600 text-white px-4 py-2 rounded hover:bg-emerald-700 transition font-medium"
+                          >
+                            Easy Apply on YPropel
+                          </button>
                         )}
                       </>
                     )}
@@ -497,6 +514,18 @@ export default function JobsPage() {
             );
           })}
         </ul>
+      )}
+
+      {easyApplyJob && (
+        <EasyApplyModal
+          job={easyApplyJob}
+          onClose={() => setEasyApplyJob(null)}
+          onApplied={(appliedId) => {
+            setAppliedJobIds((prev) =>
+              prev.includes(appliedId) ? prev : [...prev, appliedId]
+            );
+          }}
+        />
       )}
     </div>
   );
