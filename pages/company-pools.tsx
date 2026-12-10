@@ -131,6 +131,7 @@ export default function CompanyPoolsPage() {
   const router = useRouter();
   const [pillars, setPillars] = useState<PipelinePillar[]>([]);
   const [company, setCompany] = useState<CompanyInfo | null>(null);
+  const [companies, setCompanies] = useState<CompanyInfo[]>([]);
   const [isCompanyPremium, setIsCompanyPremium] = useState<boolean>(false);
   const [candidates, setCandidates] = useState<PooledCandidate[]>([]);
   const [selectedPillar, setSelectedPillar] = useState<string>("all");
@@ -149,7 +150,11 @@ export default function CompanyPoolsPage() {
   const [loadingProfileDetail, setLoadingProfileDetail] = useState(false);
   const [chatWithUserId, setChatWithUserId] = useState<number | null>(null);
 
-  // Load pillars from DB
+  const queryCompanyId =
+    typeof router.query.companyId === "string" && router.query.companyId.trim()
+      ? router.query.companyId.trim()
+      : null;
+
   useEffect(() => {
     apiFetch("/pipeline-pillars")
       .then((res) => (res.ok ? res.json() : []))
@@ -186,6 +191,7 @@ export default function CompanyPoolsPage() {
   ]);
 
   useEffect(() => {
+    if (!router.isReady) return;
     const token =
       typeof window !== "undefined" ? localStorage.getItem("token") : null;
     if (!token) {
@@ -193,13 +199,21 @@ export default function CompanyPoolsPage() {
       return;
     }
 
+    const effectiveCompanyId =
+      queryCompanyId ||
+      (typeof window !== "undefined" ? localStorage.getItem("companyId") : null);
+
+    const poolsUrl = effectiveCompanyId
+      ? `/company-pools?companyId=${encodeURIComponent(effectiveCompanyId)}`
+      : "/company-pools";
+
     let active = true;
     const fetchPools = async () => {
       setLoading(true);
       setError(null);
       try {
         const [poolsRes, meRes] = await Promise.all([
-          apiFetch("/company-pools", {
+          apiFetch(poolsUrl, {
             headers: { Authorization: `Bearer ${token}` },
           }),
           apiFetch("/users/me", {
@@ -233,6 +247,18 @@ export default function CompanyPoolsPage() {
 
         if (active) {
           setCompany(data.company || null);
+          setCompanies(
+            Array.isArray(data.companies)
+              ? data.companies
+              : data.company
+              ? [data.company]
+              : []
+          );
+          if (data?.company?.id) {
+            try {
+              localStorage.setItem("companyId", String(data.company.id));
+            } catch {}
+          }
           setIsCompanyPremium(premiumFlag);
           const list: PooledCandidate[] = Array.isArray(data.candidates)
             ? data.candidates
@@ -259,7 +285,20 @@ export default function CompanyPoolsPage() {
     return () => {
       active = false;
     };
-  }, [router]);
+  }, [router, router.isReady, queryCompanyId]);
+
+  const handleCompanySwitch = (nextCompanyId: string) => {
+    try {
+      localStorage.setItem("companyId", nextCompanyId);
+    } catch {}
+    const query: Record<string, string> = { companyId: nextCompanyId };
+    if (selectedPillar !== "all") {
+      query.pillar = selectedPillar;
+    }
+    router.replace({ pathname: "/company-pools", query }, undefined, {
+      shallow: true,
+    });
+  };
 
   const pillarMap = useMemo(() => {
     const map: Record<string, PipelinePillar> = {};
@@ -353,8 +392,14 @@ export default function CompanyPoolsPage() {
 
   const handlePillarTab = (next: string) => {
     setSelectedPillar(next);
+    const query: Record<string, string> = {};
+    if (next !== "all") query.pillar = next;
+    if (company?.id) query.companyId = String(company.id);
     router.replace(
-      next === "all" ? "/company-pools" : `/company-pools?pillar=${next}`,
+      {
+        pathname: "/company-pools",
+        query: Object.keys(query).length > 0 ? query : undefined,
+      },
       undefined,
       { shallow: true }
     );
@@ -443,10 +488,13 @@ export default function CompanyPoolsPage() {
     ? `/company/${company.id}#posted-jobs`
     : "/CreateCompany?role=employer";
 
-  const browseMoreHref =
-    selectedPillar === "all"
-      ? "/pipeline"
-      : `/pipeline?pool=${selectedPillar}`;
+  const browseMoreHref = useMemo(() => {
+    const params = new URLSearchParams();
+    if (selectedPillar !== "all") params.set("pool", selectedPillar);
+    if (company?.id) params.set("companyId", String(company.id));
+    const qs = params.toString();
+    return qs ? `/pipeline?${qs}` : "/pipeline";
+  }, [selectedPillar, company?.id]);
 
   return (
     <>
@@ -476,6 +524,13 @@ export default function CompanyPoolsPage() {
             </div>
 
             <div className="flex flex-wrap items-center gap-3">
+              <Link
+                href="/companies"
+                className="text-sm font-medium text-gray-700 hover:text-blue-900"
+              >
+                All Companies
+              </Link>
+
               <Link
                 href={manageJobsHref}
                 className="rounded-lg bg-blue-900 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-950 transition"
@@ -543,9 +598,31 @@ export default function CompanyPoolsPage() {
                   pipelines, view shared resumes, reach out directly, and keep
                   quick notes—no ATS workflow required.
                 </p>
+
+                {companies.length > 1 && (
+                  <div className="mt-3 flex flex-wrap items-center gap-2">
+                    <label
+                      htmlFor="company-switcher"
+                      className="text-xs font-semibold text-gray-700"
+                    >
+                      Switch Company:
+                    </label>
+                    <select
+                      id="company-switcher"
+                      value={company?.id ? String(company.id) : ""}
+                      onChange={(e) => handleCompanySwitch(e.target.value)}
+                      className="rounded-lg border border-gray-300 bg-white px-3 py-1 text-xs font-semibold text-blue-900"
+                    >
+                      {companies.map((c) => (
+                        <option key={c.id} value={String(c.id)}>
+                          {c.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
               </div>
 
-              {/* X / 4 Candidates Counter Badge */}
               <div className="shrink-0">
                 {isCompanyPremium ? (
                   <span className="inline-flex items-center rounded-full bg-emerald-100 px-3.5 py-1.5 text-xs font-bold text-emerald-900">
@@ -574,7 +651,6 @@ export default function CompanyPoolsPage() {
               </div>
             </div>
 
-            {/* Limit Reached Banner for Non-Subscribed Companies */}
             {!isCompanyPremium && isAtPoolLimit && (
               <div className="rounded-xl border border-amber-300 bg-amber-50 p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                 <div className="text-sm text-amber-950">
@@ -596,7 +672,6 @@ export default function CompanyPoolsPage() {
               </div>
             )}
 
-            {/* Dynamic DB Pillar Tabs with Counts */}
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
               <button
                 type="button"
@@ -642,7 +717,6 @@ export default function CompanyPoolsPage() {
               })}
             </div>
 
-            {/* Search */}
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pt-2 border-t border-gray-100">
               <span className="text-xs font-medium text-gray-500">
                 {loading
@@ -662,7 +736,6 @@ export default function CompanyPoolsPage() {
             </div>
           </div>
 
-          {/* Candidate List */}
           {loading ? (
             <div className="rounded-xl border border-gray-200 bg-white p-8 text-center text-sm text-gray-600">
               Loading your saved candidates...
@@ -858,7 +931,6 @@ export default function CompanyPoolsPage() {
           )}
         </main>
 
-        {/* Upgrade Modal for 4-Candidate Pool Limit */}
         {showUpgradeModal && (
           <div
             className="fixed inset-0 bg-black bg-opacity-50 flex justify-center items-center z-50 p-4"
@@ -903,7 +975,6 @@ export default function CompanyPoolsPage() {
           </div>
         )}
 
-        {/* Read-Only Candidate Profile Modal (matches MembersDirectory) */}
         {viewingCandidate && (
           <div
             className="fixed inset-0 bg-black bg-opacity-50 flex justify-center items-center z-50 p-4"
@@ -1131,7 +1202,6 @@ export default function CompanyPoolsPage() {
           </div>
         )}
 
-        {/* Chat Modal (matches MembersDirectory) */}
         {chatWithUserId && (
           <div
             className="fixed inset-0 bg-black bg-opacity-50 flex justify-center items-center z-50 p-4"

@@ -23,6 +23,22 @@ interface JobItem {
   posted_at: string;
 }
 
+function getUserIdFromToken(): string | null {
+  if (typeof window === "undefined") return null;
+  const token = localStorage.getItem("token");
+  if (!token) return null;
+  try {
+    const parts = token.split(".");
+    if (parts.length !== 3) return null;
+    const base64 = parts[1].replace(/-/g, "+").replace(/_/g, "/");
+    const payload = JSON.parse(window.atob(base64));
+    const rawId = payload?.userId ?? payload?.id ?? payload?.sub;
+    return rawId ? String(rawId) : null;
+  } catch {
+    return null;
+  }
+}
+
 const CompanyDetailsPage = () => {
   const [company, setCompany] = useState<any | null>(null);
   const [jobs, setJobs] = useState<JobItem[]>([]);
@@ -32,7 +48,6 @@ const CompanyDetailsPage = () => {
   const [isPremium, setIsPremium] = useState(false);
   const router = useRouter();
 
-  // Works whether the file is named [companyId].tsx, [Id].tsx, or [id].tsx
   const resolvedCompanyId =
     (router.query.companyId as string) ||
     (router.query.Id as string) ||
@@ -41,7 +56,6 @@ const CompanyDetailsPage = () => {
   const [loggedInUserId, setLoggedInUserId] = useState<string | null>(null);
   const [cancelLoading, setCancelLoading] = useState(false);
 
-  // Edit job modal state
   const [editingJob, setEditingJob] = useState<JobItem | null>(null);
   const [savingEdit, setSavingEdit] = useState(false);
   const [editForm, setEditForm] = useState({
@@ -59,17 +73,15 @@ const CompanyDetailsPage = () => {
     is_active: true,
   });
 
-  // Get logged-in user id (for ownership checks)
   useEffect(() => {
     try {
-      const userId = localStorage.getItem("userId");
+      const userId = localStorage.getItem("userId") || getUserIdFromToken();
       setLoggedInUserId(userId);
     } catch {
       // ignore
     }
   }, []);
 
-  // Fetch company details
   useEffect(() => {
     if (!resolvedCompanyId) return;
 
@@ -107,7 +119,6 @@ const CompanyDetailsPage = () => {
     fetchCompanyDetails();
   }, [resolvedCompanyId]);
 
-  // Fetch company jobs (uses authenticated owner endpoint when owner, else public /jobs)
   const loadJobs = async (compId: number, isOwner: boolean) => {
     setLoadingJobs(true);
     try {
@@ -123,7 +134,6 @@ const CompanyDetailsPage = () => {
         }
       }
 
-      // Fallback for non-owners / public visitors
       const pubRes = await apiFetch("/jobs");
       if (pubRes.ok) {
         const allJobs = await pubRes.json();
@@ -142,11 +152,11 @@ const CompanyDetailsPage = () => {
 
   useEffect(() => {
     if (!company?.id) return;
-    const isOwner = String(company.user_id) === String(loggedInUserId);
+    const isOwner =
+      loggedInUserId !== null && String(company.user_id) === String(loggedInUserId);
     loadJobs(company.id, isOwner);
   }, [company, loggedInUserId]);
 
-  // Fetch user subscription status (company premium)
   useEffect(() => {
     const fetchUserPremiumStatus = async () => {
       const token = localStorage.getItem("token");
@@ -173,12 +183,14 @@ const CompanyDetailsPage = () => {
     fetchUserPremiumStatus();
   }, []);
 
-  // Go to PostJob using stored companyId
   const handleAddJob = () => {
-    if (company?.id) {
+    const targetId = company?.id || resolvedCompanyId;
+    if (targetId) {
       try {
-        localStorage.setItem("companyId", String(company.id));
+        localStorage.setItem("companyId", String(targetId));
       } catch {}
+      router.push(`/PostJob?companyId=${encodeURIComponent(String(targetId))}`);
+      return;
     }
     router.push("/PostJob");
   };
@@ -278,7 +290,8 @@ const CompanyDetailsPage = () => {
       return;
     }
 
-    if (!resolvedCompanyId) {
+    const targetId = company?.id || resolvedCompanyId;
+    if (!targetId) {
       setError("Company ID is missing.");
       return;
     }
@@ -286,7 +299,7 @@ const CompanyDetailsPage = () => {
     try {
       const response = await apiFetch("/companies/delete", {
         method: "DELETE",
-        body: JSON.stringify({ companyId: resolvedCompanyId }),
+        body: JSON.stringify({ companyId: targetId }),
         headers: {
           "Content-Type": "application/json",
           Authorization: `Bearer ${token}`,
@@ -294,8 +307,13 @@ const CompanyDetailsPage = () => {
       });
 
       if (response.ok) {
+        try {
+          if (localStorage.getItem("companyId") === String(targetId)) {
+            localStorage.removeItem("companyId");
+          }
+        } catch {}
         alert("Company deleted successfully");
-        router.push("/dashboard");
+        router.push("/companies");
       } else {
         const errorData = await response.json();
         setError(errorData.error || "Failed to delete company");
@@ -341,10 +359,28 @@ const CompanyDetailsPage = () => {
   if (error) return <p className="p-6 text-red-500">{error}</p>;
   if (!company) return <p className="p-6">Loading...</p>;
 
-  const userOwnsCompany = String(company.user_id) === String(loggedInUserId);
+  const userOwnsCompany =
+    loggedInUserId !== null && String(company.user_id) === String(loggedInUserId);
 
   return (
-   <div className="container mx-auto max-w-5xl p-6 space-y-8">
+    <div className="container mx-auto max-w-5xl p-6 space-y-8">
+      <div className="flex items-center justify-between">
+        <Link
+          href="/companies"
+          className="text-sm font-semibold text-blue-900 hover:underline"
+        >
+          ← All Companies
+        </Link>
+        {userOwnsCompany && (
+          <Link
+            href="/CreateCompany?role=employer"
+            className="text-sm font-semibold text-emerald-700 hover:underline"
+          >
+            + Create Another Company
+          </Link>
+        )}
+      </div>
+
       {/* Company Profile Card */}
       <div className="rounded-xl border border-gray-200 bg-white p-6 shadow-sm space-y-4">
         <div>
@@ -380,10 +416,17 @@ const CompanyDetailsPage = () => {
             </button>
 
             <Link
-              href="/pipeline"
+              href={`/pipeline?companyId=${company.id}`}
               className="rounded-lg bg-blue-900 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-950"
             >
               Build Your Company Open Pipeline Candidates Pool
+            </Link>
+
+            <Link
+              href={`/company-pools?companyId=${company.id}`}
+              className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700"
+            >
+              Saved Candidates
             </Link>
 
             <button
@@ -412,6 +455,7 @@ const CompanyDetailsPage = () => {
           </div>
         )}
       </div>
+
       {/* Posted Open Roles Section */}
       <div
         id="posted-jobs"

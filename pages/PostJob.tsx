@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from "react";
+import Link from "next/link";
 import { apiFetch } from "../apiClient";
 import { useRouter } from "next/router";
 
@@ -13,17 +14,19 @@ const LOCATION_OPTIONS = ["Remote", "Onsite", "Hybrid"];
 type Country = { name: string };
 type State = { name: string; abbreviation: string };
 type City = { name: string };
+type CompanyOption = { id: number; name: string };
 
 const PostJob = () => {
   const router = useRouter();
   const hasProcessedReturnRef = useRef(false);
 
   const [companyId, setCompanyId] = useState<string | null>(null);
+  const [userCompanies, setUserCompanies] = useState<CompanyOption[]>([]);
 
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [category, setCategory] = useState("");
-  const [location, setLocation] = useState("Remote"); // match allowed values
+  const [location, setLocation] = useState("Remote");
   const [requirements, setRequirements] = useState("");
   const [applyUrl, setApplyUrl] = useState("");
   const [salary, setSalary] = useState("");
@@ -43,23 +46,67 @@ const PostJob = () => {
   const [states, setStates] = useState<State[]>([]);
   const [cities, setCities] = useState<City[]>([]);
 
-  // pick companyId from URL first, then localStorage
+  // Load user's companies so employers with multiple companies can switch between them
+  useEffect(() => {
+    const token =
+      typeof window !== "undefined" ? localStorage.getItem("token") : null;
+    if (!token) return;
+
+    apiFetch("/company-pools/my-company", {
+      headers: { Authorization: `Bearer ${token}` },
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        const list: CompanyOption[] = Array.isArray(data?.companies)
+          ? data.companies
+          : data?.company
+          ? [data.company]
+          : [];
+        setUserCompanies(list);
+      })
+      .catch(() => {});
+  }, []);
+
+  // Pick companyId from URL first, then localStorage, then first owned company
   useEffect(() => {
     const qId = router.query.companyId;
     if (typeof qId === "string" && qId.trim()) {
-      setCompanyId(qId);
-      localStorage.setItem("companyId", qId);
+      setCompanyId(qId.trim());
+      localStorage.setItem("companyId", qId.trim());
+      setError(null);
       return;
     }
 
     const storedCompanyId = localStorage.getItem("companyId");
     if (storedCompanyId) {
       setCompanyId(storedCompanyId);
-    } else if (router.isReady && router.query.payment !== "success") {
-      setError("Company ID is required. Please navigate from your company page.");
+      setError(null);
+      return;
+    }
+
+    if (userCompanies.length > 0) {
+      const firstId = String(userCompanies[0].id);
+      setCompanyId(firstId);
+      localStorage.setItem("companyId", firstId);
+      setError(null);
+      return;
+    }
+
+    if (router.isReady && router.query.payment !== "success") {
+      setError("Company ID is required. Please select or create a company profile first.");
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [router.isReady, router.query.companyId, router.query.payment]);
+  }, [router.isReady, router.query.companyId, router.query.payment, userCompanies]);
+
+  const handleCompanySelect = (nextId: string) => {
+    setCompanyId(nextId);
+    setError(null);
+    if (nextId) {
+      try {
+        localStorage.setItem("companyId", nextId);
+      } catch {}
+    }
+  };
 
   // Auto-publish pendingJobPost after returning from Stripe $75 checkout
   useEffect(() => {
@@ -79,7 +126,7 @@ const PostJob = () => {
       localStorage.removeItem("pendingJobPost");
       sessionStorage.removeItem("pendingJobPost");
       setError("Payment was canceled. Your job draft was not published.");
-      router.replace("/postjob", undefined, { shallow: true });
+      router.replace("/PostJob", undefined, { shallow: true });
       return;
     }
 
@@ -91,7 +138,7 @@ const PostJob = () => {
 
     if (!rawPending) {
       hasProcessedReturnRef.current = true;
-      router.replace("/postjob", undefined, { shallow: true });
+      router.replace("/PostJob", undefined, { shallow: true });
       return;
     }
 
@@ -118,10 +165,18 @@ const PostJob = () => {
       setError(null);
 
       try {
+        const selectedCid =
+          pendingJob.companyId ||
+          pendingJob.company_id ||
+          companyId ||
+          localStorage.getItem("companyId") ||
+          undefined;
+
         const response = await apiFetch("/companies/post-job", {
           method: "POST",
           body: JSON.stringify({
             ...pendingJob,
+            companyId: selectedCid,
             planType: "pay_per_post",
             sessionId,
           }),
@@ -144,7 +199,7 @@ const PostJob = () => {
         localStorage.removeItem("pendingJobPost");
         sessionStorage.removeItem("pendingJobPost");
 
-        const cid = String(responseData.companyId || companyId || "");
+        const cid = String(responseData.companyId || selectedCid || "");
         if (cid) {
           setCompanyId(cid);
           localStorage.setItem("companyId", cid);
@@ -169,7 +224,7 @@ const PostJob = () => {
         setError("Something went wrong finalizing your paid job post.");
       } finally {
         setIsFinalizingPayment(false);
-        router.replace("/postjob", undefined, { shallow: true });
+        router.replace("/PostJob", undefined, { shallow: true });
       }
     };
 
@@ -177,14 +232,12 @@ const PostJob = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [router.isReady, router.query.payment, router.query.session_id, router.query.sessionId]);
 
-  // redirect if subscription selected
   useEffect(() => {
     if (planType === "subscription") {
       router.push("/subscription");
     }
   }, [planType, router]);
 
-  // Fetch job categories for dropdown
   useEffect(() => {
     async function fetchCategories() {
       try {
@@ -204,7 +257,6 @@ const PostJob = () => {
     fetchCategories();
   }, []);
 
-  // Fetch jobs for the company
   useEffect(() => {
     const fetchJobs = async () => {
       if (!companyId) return;
@@ -237,7 +289,6 @@ const PostJob = () => {
     fetchJobs();
   }, [companyId]);
 
-  // Countries
   useEffect(() => {
     apiFetch("/countries")
       .then((res) => res.json())
@@ -251,7 +302,6 @@ const PostJob = () => {
       .catch(() => setError("Failed to load countries."));
   }, []);
 
-  // States (US only)
   useEffect(() => {
     if (!country) return;
     if (country === "USA" || country === "United States") {
@@ -268,7 +318,6 @@ const PostJob = () => {
     }
   }, [country]);
 
-  // Cities (when US state chosen)
   useEffect(() => {
     if (!state || !(country === "USA" || country === "United States")) {
       setCities([]);
@@ -315,7 +364,12 @@ const PostJob = () => {
       return;
     }
 
+    const activeCompanyId =
+      companyId ||
+      (userCompanies.length > 0 ? String(userCompanies[0].id) : undefined);
+
     const jobData = {
+      companyId: activeCompanyId,
       title,
       description,
       category,
@@ -330,7 +384,6 @@ const PostJob = () => {
       planType,
     };
 
-    // Pay per post ($75): save draft and redirect to Stripe Checkout
     if (planType === "pay_per_post") {
       try {
         localStorage.setItem("pendingJobPost", JSON.stringify(jobData));
@@ -366,7 +419,6 @@ const PostJob = () => {
       return;
     }
 
-    // Free post ($0)
     try {
       const response = await apiFetch("/companies/post-job", {
         method: "POST",
@@ -380,7 +432,7 @@ const PostJob = () => {
       if (response.ok) {
         const responseData = await response.json();
 
-        const cid = String(responseData.companyId || companyId || "");
+        const cid = String(responseData.companyId || activeCompanyId || "");
         if (cid) {
           setCompanyId(cid);
           localStorage.setItem("companyId", cid);
@@ -448,7 +500,21 @@ const PostJob = () => {
 
   return (
     <div className="container mx-auto p-6">
-      <h2 className="text-2xl font-bold">Post a Job</h2>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 className="text-2xl font-bold">Post a Job</h2>
+        <div className="flex items-center gap-4 text-sm">
+          <Link href="/companies" className="text-blue-700 hover:underline">
+            All Companies
+          </Link>
+          <Link
+            href="/CreateCompany?role=employer"
+            className="text-emerald-700 font-semibold hover:underline"
+          >
+            + Create Another Company
+          </Link>
+        </div>
+      </div>
+
       {isFinalizingPayment && (
         <p className="text-blue-600 mt-2 font-medium">
           Confirming your $75 payment and publishing your job post...
@@ -460,7 +526,23 @@ const PostJob = () => {
       {error && <p className="text-red-500 mt-2">{error}</p>}
 
       <form onSubmit={handleSubmit} className="space-y-4 mt-4">
-        {/* Job Title */}
+        {userCompanies.length > 0 && (
+          <div>
+            <label className="block font-medium">Posting For Company</label>
+            <select
+              className="w-full p-2 border border-gray-300 bg-white"
+              value={companyId || ""}
+              onChange={(e) => handleCompanySelect(e.target.value)}
+            >
+              {userCompanies.map((c) => (
+                <option key={c.id} value={String(c.id)}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
+
         <div>
           <label className="block">Job Title</label>
           <input
@@ -472,7 +554,6 @@ const PostJob = () => {
           />
         </div>
 
-        {/* Description */}
         <div>
           <label className="block">Description</label>
           <textarea
@@ -483,7 +564,6 @@ const PostJob = () => {
           />
         </div>
 
-        {/* Category */}
         <div>
           <label className="block">Category</label>
           <select
@@ -501,7 +581,6 @@ const PostJob = () => {
           </select>
         </div>
 
-        {/* Location */}
         <div>
           <label className="block">Location</label>
           <select
@@ -518,7 +597,6 @@ const PostJob = () => {
           </select>
         </div>
 
-        {/* Country */}
         <div>
           <label className="block">Country</label>
           <select
@@ -536,7 +614,6 @@ const PostJob = () => {
           </select>
         </div>
 
-        {/* State */}
         <div>
           <label className="block">State</label>
           <select
@@ -554,7 +631,6 @@ const PostJob = () => {
           </select>
         </div>
 
-        {/* City */}
         <div>
           <label className="block">City</label>
           <select
@@ -572,7 +648,6 @@ const PostJob = () => {
           </select>
         </div>
 
-        {/* Requirements */}
         <div>
           <label className="block">Requirements</label>
           <textarea
@@ -582,7 +657,6 @@ const PostJob = () => {
           />
         </div>
 
-        {/* Apply URL */}
         <div>
           <label className="block">Apply URL</label>
           <input
@@ -594,7 +668,6 @@ const PostJob = () => {
           />
         </div>
 
-        {/* Salary */}
         <div>
           <label className="block">Salary</label>
           <input
@@ -605,7 +678,6 @@ const PostJob = () => {
           />
         </div>
 
-        {/* Job Type */}
         <div>
           <label className="block">Job Type</label>
           <select
@@ -622,7 +694,6 @@ const PostJob = () => {
           </select>
         </div>
 
-        {/* Plan Type */}
         <div>
           <label className="block">Job Plan</label>
           <select
@@ -653,7 +724,6 @@ const PostJob = () => {
         </button>
       </form>
 
-      {/* Display Jobs */}
       <div className="mt-8">
         <h2 className="text-2xl font-bold">Posted Jobs</h2>
         {jobs.length > 0 ? (

@@ -16,6 +16,12 @@ export interface PipelinePillar {
   sort_order: number;
 }
 
+interface CompanyOption {
+  id: number;
+  name: string;
+  is_company_premium?: boolean;
+}
+
 interface PipelineMember {
   id: string | number;
   name?: string;
@@ -161,24 +167,40 @@ export default function EmployerPipelinePage() {
     null
   );
 
+  const [companies, setCompanies] = useState<CompanyOption[]>([]);
+  const [selectedCompanyId, setSelectedCompanyId] = useState<string>("");
   const [isCompanyPremium, setIsCompanyPremium] = useState(false);
   const [savedEntries, setSavedEntries] = useState<SavedPoolEntry[]>([]);
   const [upgradeModalPillar, setUpgradeModalPillar] = useState<string | null>(
     null
   );
 
+  const queryCompanyId =
+    typeof router.query.companyId === "string" && router.query.companyId.trim()
+      ? router.query.companyId.trim()
+      : null;
+
   useEffect(() => {
+    if (!router.isReady) return;
     const token =
       typeof window !== "undefined" ? localStorage.getItem("token") : null;
     setIsSignedIn(Boolean(token));
 
     if (!token) return;
 
+    const effectiveCompanyId =
+      queryCompanyId ||
+      (typeof window !== "undefined" ? localStorage.getItem("companyId") : null);
+
+    const poolsUrl = effectiveCompanyId
+      ? `/company-pools?companyId=${encodeURIComponent(effectiveCompanyId)}`
+      : "/company-pools";
+
     let active = true;
     const loadEmployerPoolState = async () => {
       try {
         const [poolsRes, meRes] = await Promise.all([
-          apiFetch("/company-pools", {
+          apiFetch(poolsUrl, {
             headers: { Authorization: `Bearer ${token}` },
           }),
           apiFetch("/users/me", {
@@ -190,8 +212,25 @@ export default function EmployerPipelinePage() {
 
         if (poolsRes.ok) {
           const poolData = await poolsRes.json().catch(() => ({}));
-          if (active && Array.isArray(poolData?.candidates)) {
-            setSavedEntries(poolData.candidates);
+          if (active) {
+            const list: CompanyOption[] = Array.isArray(poolData?.companies)
+              ? poolData.companies
+              : poolData?.company
+              ? [poolData.company]
+              : [];
+            setCompanies(list);
+            const activeId = poolData?.company?.id
+              ? String(poolData.company.id)
+              : effectiveCompanyId || "";
+            setSelectedCompanyId(activeId);
+            if (activeId) {
+              try {
+                localStorage.setItem("companyId", activeId);
+              } catch {}
+            }
+            if (Array.isArray(poolData?.candidates)) {
+              setSavedEntries(poolData.candidates);
+            }
           }
           premiumFlag = Boolean(
             poolData?.isCompanyPremium ??
@@ -219,9 +258,20 @@ export default function EmployerPipelinePage() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [router.isReady, queryCompanyId]);
 
-  // Load pillars from DB
+  const handleCompanySwitch = (nextCompanyId: string) => {
+    setSelectedCompanyId(nextCompanyId);
+    try {
+      localStorage.setItem("companyId", nextCompanyId);
+    } catch {}
+    const query: Record<string, string> = { companyId: nextCompanyId };
+    if (selectedPool !== "all") query.pool = selectedPool;
+    router.replace({ pathname: "/pipeline", query }, undefined, {
+      shallow: true,
+    });
+  };
+
   useEffect(() => {
     apiFetch("/pipeline-pillars")
       .then((res) => (res.ok ? res.json() : []))
@@ -229,14 +279,12 @@ export default function EmployerPipelinePage() {
       .catch((err) => console.error("Failed to load pipeline pillars:", err));
   }, []);
 
-  // Only include pillars that currently have at least one opted-in candidate
   const activePillars = useMemo(() => {
     if (pillars.length === 0) return [];
     if (members.length === 0) return [];
     return pillars.filter((p) => members.some((m) => matchesPillar(m, p)));
   }, [pillars, members]);
 
-  // Sync URL ?pool= with loaded pillars; reset to "all" if the chosen pillar has no candidates
   useEffect(() => {
     if (!router.isReady) return;
     const rawPool = String(router.query.pool || "all").toLowerCase();
@@ -252,7 +300,6 @@ export default function EmployerPipelinePage() {
     }
   }, [router.isReady, router.query.pool, pillars, activePillars, loading, router]);
 
-  // Load opted-in members
   useEffect(() => {
     let active = true;
     const loadPipelineMembers = async () => {
@@ -364,8 +411,14 @@ export default function EmployerPipelinePage() {
 
   const handlePoolChange = (nextPool: string) => {
     setSelectedPool(nextPool);
+    const query: Record<string, string> = {};
+    if (nextPool !== "all") query.pool = nextPool;
+    if (selectedCompanyId) query.companyId = selectedCompanyId;
     router.replace(
-      nextPool === "all" ? "/pipeline" : `/pipeline?pool=${nextPool}`,
+      {
+        pathname: "/pipeline",
+        query: Object.keys(query).length > 0 ? query : undefined,
+      },
       undefined,
       { shallow: true }
     );
@@ -403,7 +456,6 @@ export default function EmployerPipelinePage() {
 
     const targetCount = savedCountsByPillar[targetPillar] || 0;
 
-    // Client-side guard before hitting 5th candidate in a pool
     if (
       !isCompanyPremium &&
       !alreadyInTargetPillar &&
@@ -424,6 +476,7 @@ export default function EmployerPipelinePage() {
         body: JSON.stringify({
           candidateId: member.id,
           pillar: targetPillar,
+          companyId: selectedCompanyId ? Number(selectedCompanyId) : undefined,
         }),
       });
 
@@ -444,17 +497,20 @@ export default function EmployerPipelinePage() {
         return;
       }
 
-      if (data?.company?.id) {
+      const resolvedCid = String(data?.company?.id || selectedCompanyId || "");
+      if (resolvedCid) {
         try {
-          localStorage.setItem("companyId", String(data.company.id));
+          localStorage.setItem("companyId", resolvedCid);
         } catch {}
       }
 
-      router.push(
-        `/company-pools?pillar=${encodeURIComponent(
-          targetPillar
-        )}&added=${encodeURIComponent(String(member.id))}`
-      );
+      const nextQuery: Record<string, string> = {
+        pillar: targetPillar,
+        added: String(member.id),
+      };
+      if (resolvedCid) nextQuery.companyId = resolvedCid;
+
+      router.push({ pathname: "/company-pools", query: nextQuery });
     } catch (err) {
       console.error("Failed to save candidate to shortlist:", err);
       alert("Network error saving candidate to your shortlist.");
@@ -466,6 +522,14 @@ export default function EmployerPipelinePage() {
   const upgradeModalPillarLabel = upgradeModalPillar
     ? pillarMap[upgradeModalPillar]?.short_label || upgradeModalPillar
     : undefined;
+
+  const savedCandidatesHref = useMemo(() => {
+    const params = new URLSearchParams();
+    if (selectedPool !== "all") params.set("pillar", selectedPool);
+    if (selectedCompanyId) params.set("companyId", selectedCompanyId);
+    const qs = params.toString();
+    return qs ? `/company-pools?${qs}` : "/company-pools";
+  }, [selectedPool, selectedCompanyId]);
 
   return (
     <>
@@ -490,20 +554,16 @@ export default function EmployerPipelinePage() {
               </span>
             </div>
 
-            <div className="flex items-center gap-3">
+            <div className="flex flex-wrap items-center gap-3">
               <Link
-                href="/company-pools"
+                href="/companies"
                 className="text-sm font-medium text-gray-700 hover:text-blue-900"
               >
-                ← Employer Overview
+                All Companies
               </Link>
               {isSignedIn && (
                 <Link
-                  href={
-                    selectedPool === "all"
-                      ? "/company-pools"
-                      : `/company-pools?pillar=${selectedPool}`
-                  }
+                  href={savedCandidatesHref}
                   className="rounded-lg border border-blue-900 bg-white px-4 py-2 text-sm font-semibold text-blue-900 hover:bg-blue-50"
                 >
                   Saved Candidates
@@ -516,7 +576,7 @@ export default function EmployerPipelinePage() {
                 href="/CreateCompany?role=employer"
                 className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700"
               >
-                {isSignedIn ? "Company / Add Role" : "Create Free Company Profile"}
+                {isSignedIn ? "Create Another Company" : "Create Free Company Profile"}
               </Link>
             </div>
           </div>
@@ -538,9 +598,31 @@ export default function EmployerPipelinePage() {
                   </strong>{" "}
                   and selected this track in their target roles.
                 </p>
+
+                {companies.length > 1 && (
+                  <div className="mt-3 flex flex-wrap items-center gap-2">
+                    <label
+                      htmlFor="pipeline-company-switcher"
+                      className="text-xs font-semibold text-gray-700"
+                    >
+                      Saving For Company:
+                    </label>
+                    <select
+                      id="pipeline-company-switcher"
+                      value={selectedCompanyId}
+                      onChange={(e) => handleCompanySwitch(e.target.value)}
+                      className="rounded-lg border border-gray-300 bg-white px-3 py-1 text-xs font-semibold text-blue-900"
+                    >
+                      {companies.map((c) => (
+                        <option key={c.id} value={String(c.id)}>
+                          {c.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
               </div>
 
-              {/* X / 4 Pool Capacity Counter for Signed-In Employers */}
               {isSignedIn && (
                 <div className="shrink-0">
                   {isCompanyPremium ? (
@@ -577,7 +659,6 @@ export default function EmployerPipelinePage() {
               )}
             </div>
 
-            {/* Dynamic DB Pillar Filter Pills (only pillars with candidates) */}
             <div className="flex flex-wrap gap-2">
               <button
                 type="button"
@@ -794,9 +875,15 @@ export default function EmployerPipelinePage() {
 
                       {isAlreadySaved ? (
                         <Link
-                          href={`/company-pools?pillar=${encodeURIComponent(
-                            targetPillarForMember
-                          )}`}
+                          href={{
+                            pathname: "/company-pools",
+                            query: {
+                              pillar: targetPillarForMember,
+                              ...(selectedCompanyId
+                                ? { companyId: selectedCompanyId }
+                                : {}),
+                            },
+                          }}
                           className="rounded-lg border border-emerald-600 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-100"
                         >
                           Saved ✓
@@ -819,7 +906,6 @@ export default function EmployerPipelinePage() {
           )}
         </main>
 
-        {/* Upgrade Modal when hitting 4-candidate limit */}
         {upgradeModalPillar && (
           <div
             className="fixed inset-0 bg-black bg-opacity-50 flex justify-center items-center z-50 p-4"
