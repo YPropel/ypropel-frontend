@@ -28,16 +28,19 @@ interface ApplicationItem {
   job_id: number;
   job_title?: string;
   user_id: number;
-  company_id: number;
+  company_id?: number;
+  candidate_name?: string | null;
+  candidate_email?: string | null;
+  name?: string | null;
+  email?: string | null;
+  university?: string | null;
+  major?: string | null;
+  graduation_year?: string | number | null;
+  photo_url?: string | null;
   resume_url: string;
   note?: string | null;
   status?: string | null;
   created_at: string;
-  name?: string;
-  email?: string;
-  university?: string | null;
-  major?: string | null;
-  graduation_year?: string | number | null;
 }
 
 function getUserIdFromToken(): string | null {
@@ -677,7 +680,7 @@ const CompanyDetailsPage = () => {
           onClick={() => setViewingApplicantsForJob(null)}
         >
           <div
-            className="max-h-[90vh] w-full max-w-3xl overflow-y-auto rounded-xl bg-white p-6 shadow-xl space-y-4"
+            className="mx-auto max-h-[90vh] w-full max-w-2xl overflow-y-auto overflow-x-hidden rounded-xl bg-white p-6 shadow-xl space-y-4"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-start justify-between gap-3 border-b pb-3">
@@ -733,10 +736,15 @@ const CompanyDetailsPage = () => {
             ) : (
               <div className="divide-y divide-gray-200">
                 {visibleApplications.map((app) => {
+                  const displayName =
+                    app.candidate_name || app.name || `Member #${app.user_id}`;
+                  const displayEmail = app.candidate_email || app.email;
                   const eduParts = [
                     app.university,
                     app.major,
-                    app.graduation_year ? `Class of ${app.graduation_year}` : null,
+                    app.graduation_year
+                      ? `Class of ${app.graduation_year}`
+                      : null,
                   ].filter(Boolean);
 
                   return (
@@ -744,49 +752,69 @@ const CompanyDetailsPage = () => {
                       key={app.id}
                       className="py-4 flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4"
                     >
-                      <div className="space-y-1 text-sm">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="font-bold text-gray-900">
-                            {app.name || `Member #${app.user_id}`}
-                          </span>
-                          {app.email && (
-                            <span className="text-xs text-gray-500">
-                              • {app.email}
+                      <div className="flex items-start gap-3 text-sm">
+                        {app.photo_url && (
+                          <img
+                            src={app.photo_url}
+                            alt={displayName}
+                            className="h-10 w-10 rounded-full object-cover border border-gray-200 shrink-0"
+                          />
+                        )}
+
+                        <div className="space-y-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-bold text-gray-900">
+                              {displayName}
                             </span>
+                            {displayEmail && (
+                              <span className="text-xs text-gray-500">
+                                • {displayEmail}
+                              </span>
+                            )}
+                            {app.status && (
+                              <span className="rounded-full bg-blue-50 px-2 py-0.5 text-xs font-semibold text-blue-800">
+                                {app.status}
+                              </span>
+                            )}
+                          </div>
+
+                          {showAllCompanyApplicants && app.job_title && (
+                            <p className="text-xs font-medium text-blue-900">
+                              Role: {app.job_title}
+                            </p>
                           )}
-                          {app.status && (
-                            <span className="rounded-full bg-blue-50 px-2 py-0.5 text-xs font-semibold text-blue-800">
-                              {app.status}
-                            </span>
+
+                          {eduParts.length > 0 && (
+                            <p className="text-xs text-gray-600">
+                              {eduParts.join(" • ")}
+                            </p>
+                          )}
+
+                          {app.note && (
+                            <p className="mt-1 rounded-lg bg-gray-50 p-2.5 text-xs text-gray-700">
+                              <strong>Note:</strong> {app.note}
+                            </p>
+                          )}
+
+                          {app.created_at && (
+                            <p className="text-xs text-gray-400">
+                              Applied{" "}
+                              {new Date(app.created_at).toLocaleDateString()}
+                            </p>
                           )}
                         </div>
-
-                        {showAllCompanyApplicants && app.job_title && (
-                          <p className="text-xs font-medium text-blue-900">
-                            Role: {app.job_title}
-                          </p>
-                        )}
-
-                        {eduParts.length > 0 && (
-                          <p className="text-xs text-gray-600">
-                            {eduParts.join(" • ")}
-                          </p>
-                        )}
-
-                        {app.note && (
-                          <p className="mt-1 rounded-lg bg-gray-50 p-2.5 text-xs text-gray-700">
-                            <strong>Note:</strong> {app.note}
-                          </p>
-                        )}
-
-                        {app.created_at && (
-                          <p className="text-xs text-gray-400">
-                            Applied {new Date(app.created_at).toLocaleDateString()}
-                          </p>
-                        )}
                       </div>
 
-                      <div className="shrink-0">
+                      <div className="flex flex-wrap items-center gap-2 shrink-0">
+                        <Link
+                          href={`/members/${app.user_id}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="rounded-lg border border-blue-900 px-3 py-2 text-xs font-semibold text-blue-900 hover:bg-blue-50"
+                        >
+                          View Profile
+                        </Link>
+
                         {app.resume_url ? (
                           <a
                             href={app.resume_url}
