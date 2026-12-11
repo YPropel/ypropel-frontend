@@ -12,7 +12,7 @@ interface JobItem {
   company_id: number;
   location: string;
   requirements: string | null;
-  apply_url: string;
+  apply_url: string | null;
   salary: string | null;
   job_type: string;
   country: string | null;
@@ -21,6 +21,23 @@ interface JobItem {
   plan_type: string;
   is_active: boolean;
   posted_at: string;
+}
+
+interface ApplicationItem {
+  id: number;
+  job_id: number;
+  job_title?: string;
+  user_id: number;
+  company_id: number;
+  resume_url: string;
+  note?: string | null;
+  status?: string | null;
+  created_at: string;
+  name?: string;
+  email?: string;
+  university?: string | null;
+  major?: string | null;
+  graduation_year?: string | number | null;
 }
 
 function getUserIdFromToken(): string | null {
@@ -55,6 +72,17 @@ const CompanyDetailsPage = () => {
 
   const [loggedInUserId, setLoggedInUserId] = useState<string | null>(null);
   const [cancelLoading, setCancelLoading] = useState(false);
+
+  // Applicants modal state
+  const [viewingApplicantsForJob, setViewingApplicantsForJob] =
+    useState<JobItem | null>(null);
+  const [applications, setApplications] = useState<ApplicationItem[]>([]);
+  const [loadingApplications, setLoadingApplications] = useState(false);
+  const [applicationsError, setApplicationsError] = useState<string | null>(
+    null
+  );
+  const [showAllCompanyApplicants, setShowAllCompanyApplicants] =
+    useState(false);
 
   const [editingJob, setEditingJob] = useState<JobItem | null>(null);
   const [savingEdit, setSavingEdit] = useState(false);
@@ -139,7 +167,9 @@ const CompanyDetailsPage = () => {
         const allJobs = await pubRes.json();
         setJobs(
           Array.isArray(allJobs)
-            ? allJobs.filter((j: JobItem) => Number(j.company_id) === Number(compId))
+            ? allJobs.filter(
+                (j: JobItem) => Number(j.company_id) === Number(compId)
+              )
             : []
         );
       }
@@ -153,7 +183,8 @@ const CompanyDetailsPage = () => {
   useEffect(() => {
     if (!company?.id) return;
     const isOwner =
-      loggedInUserId !== null && String(company.user_id) === String(loggedInUserId);
+      loggedInUserId !== null &&
+      String(company.user_id) === String(loggedInUserId);
     loadJobs(company.id, isOwner);
   }, [company, loggedInUserId]);
 
@@ -182,6 +213,53 @@ const CompanyDetailsPage = () => {
 
     fetchUserPremiumStatus();
   }, []);
+
+  const handleOpenApplicants = async (job: JobItem) => {
+    const targetCompanyId = company?.id || resolvedCompanyId;
+    const token =
+      typeof window !== "undefined" ? localStorage.getItem("token") : null;
+
+    setViewingApplicantsForJob(job);
+    setShowAllCompanyApplicants(false);
+    setApplications([]);
+    setApplicationsError(null);
+
+    if (!targetCompanyId) {
+      setApplicationsError("Missing company ID.");
+      return;
+    }
+    if (!token) {
+      setApplicationsError("Please sign in to view applicants.");
+      return;
+    }
+
+    setLoadingApplications(true);
+    try {
+      const res = await apiFetch(
+        `/companies/${targetCompanyId}/applications`,
+        {
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        }
+      );
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setApplicationsError(data.error || "Failed to load applicants.");
+        return;
+      }
+      const list: ApplicationItem[] = Array.isArray(data)
+        ? data
+        : Array.isArray(data?.applications)
+        ? data.applications
+        : [];
+      setApplications(list);
+    } catch {
+      setApplicationsError("Network error loading applicants.");
+    } finally {
+      setLoadingApplications(false);
+    }
+  };
 
   const handleAddJob = () => {
     const targetId = company?.id || resolvedCompanyId;
@@ -360,7 +438,15 @@ const CompanyDetailsPage = () => {
   if (!company) return <p className="p-6">Loading...</p>;
 
   const userOwnsCompany =
-    loggedInUserId !== null && String(company.user_id) === String(loggedInUserId);
+    loggedInUserId !== null &&
+    String(company.user_id) === String(loggedInUserId);
+
+  const visibleApplications =
+    viewingApplicantsForJob && !showAllCompanyApplicants
+      ? applications.filter(
+          (app) => Number(app.job_id) === Number(viewingApplicantsForJob.id)
+        )
+      : applications;
 
   return (
     <div className="container mx-auto max-w-5xl p-6 space-y-8">
@@ -493,9 +579,7 @@ const CompanyDetailsPage = () => {
           <p className="text-sm text-gray-500">Loading open roles...</p>
         ) : jobs.length === 0 ? (
           <div className="rounded-lg border border-dashed border-gray-300 p-8 text-center">
-            <p className="text-sm text-gray-600">
-              No open roles posted yet.
-            </p>
+            <p className="text-sm text-gray-600">No open roles posted yet.</p>
             {userOwnsCompany && (
               <button
                 onClick={handleAddJob}
@@ -558,6 +642,13 @@ const CompanyDetailsPage = () => {
                     <>
                       <button
                         type="button"
+                        onClick={() => handleOpenApplicants(job)}
+                        className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700"
+                      >
+                        View Applicants
+                      </button>
+                      <button
+                        type="button"
                         onClick={() => openEditJob(job)}
                         className="rounded-lg border border-blue-900 px-3 py-1.5 text-xs font-semibold text-blue-900 hover:bg-blue-50"
                       >
@@ -578,6 +669,147 @@ const CompanyDetailsPage = () => {
           </div>
         )}
       </div>
+
+      {/* View Applicants Modal */}
+      {viewingApplicantsForJob && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+          onClick={() => setViewingApplicantsForJob(null)}
+        >
+          <div
+            className="max-h-[90vh] w-full max-w-3xl overflow-y-auto rounded-xl bg-white p-6 shadow-xl space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3 border-b pb-3">
+              <div>
+                <h3 className="text-lg font-bold text-blue-900">
+                  Applicants — {viewingApplicantsForJob.title}
+                </h3>
+                <p className="text-xs text-gray-500 mt-0.5">
+                  {company.name} Easy Apply submissions
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setViewingApplicantsForJob(null)}
+                className="text-2xl font-bold text-gray-400 hover:text-gray-700 leading-none"
+              >
+                &times;
+              </button>
+            </div>
+
+            {applications.length > 0 && (
+              <div className="flex items-center justify-between text-xs">
+                <span className="text-gray-600">
+                  Showing <strong>{visibleApplications.length}</strong>{" "}
+                  {showAllCompanyApplicants
+                    ? "total company applicants"
+                    : "applicant(s) for this role"}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setShowAllCompanyApplicants((prev) => !prev)}
+                  className="font-semibold text-blue-700 hover:underline"
+                >
+                  {showAllCompanyApplicants
+                    ? "Filter to This Role Only"
+                    : `Show All Company Applicants (${applications.length})`}
+                </button>
+              </div>
+            )}
+
+            {loadingApplications ? (
+              <p className="py-6 text-sm text-gray-500">
+                Loading applicants...
+              </p>
+            ) : applicationsError ? (
+              <p className="rounded-lg bg-red-50 p-3 text-sm text-red-700">
+                {applicationsError}
+              </p>
+            ) : visibleApplications.length === 0 ? (
+              <div className="rounded-lg border border-dashed border-gray-300 p-8 text-center text-sm text-gray-600">
+                No Easy Apply applications received for this role yet.
+              </div>
+            ) : (
+              <div className="divide-y divide-gray-200">
+                {visibleApplications.map((app) => {
+                  const eduParts = [
+                    app.university,
+                    app.major,
+                    app.graduation_year ? `Class of ${app.graduation_year}` : null,
+                  ].filter(Boolean);
+
+                  return (
+                    <div
+                      key={app.id}
+                      className="py-4 flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4"
+                    >
+                      <div className="space-y-1 text-sm">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-bold text-gray-900">
+                            {app.name || `Member #${app.user_id}`}
+                          </span>
+                          {app.email && (
+                            <span className="text-xs text-gray-500">
+                              • {app.email}
+                            </span>
+                          )}
+                          {app.status && (
+                            <span className="rounded-full bg-blue-50 px-2 py-0.5 text-xs font-semibold text-blue-800">
+                              {app.status}
+                            </span>
+                          )}
+                        </div>
+
+                        {showAllCompanyApplicants && app.job_title && (
+                          <p className="text-xs font-medium text-blue-900">
+                            Role: {app.job_title}
+                          </p>
+                        )}
+
+                        {eduParts.length > 0 && (
+                          <p className="text-xs text-gray-600">
+                            {eduParts.join(" • ")}
+                          </p>
+                        )}
+
+                        {app.note && (
+                          <p className="mt-1 rounded-lg bg-gray-50 p-2.5 text-xs text-gray-700">
+                            <strong>Note:</strong> {app.note}
+                          </p>
+                        )}
+
+                        {app.created_at && (
+                          <p className="text-xs text-gray-400">
+                            Applied {new Date(app.created_at).toLocaleDateString()}
+                          </p>
+                        )}
+                      </div>
+
+                      <div className="shrink-0">
+                        {app.resume_url ? (
+                          <a
+                            href={app.resume_url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-block rounded-lg bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-emerald-700"
+                          >
+                            View Resume
+                          </a>
+                        ) : (
+                          <span className="text-xs text-gray-400">
+                            No resume link
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* Edit Job Modal */}
       {editingJob && (
@@ -723,15 +955,15 @@ const CompanyDetailsPage = () => {
 
               <div>
                 <label className="block font-medium text-gray-700">
-                  Apply URL *
+                  Apply URL (Optional)
                 </label>
                 <input
                   type="url"
-                  required
                   value={editForm.applyUrl}
                   onChange={(e) =>
                     setEditForm({ ...editForm, applyUrl: e.target.value })
                   }
+                  placeholder="Leave blank to use YPropel Easy Apply"
                   className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2"
                 />
               </div>
