@@ -1,6 +1,13 @@
 import React, { useEffect, useState } from "react";
 import { apiFetch } from "../apiClient";
 
+type SavedResume = {
+  id: number;
+  resume_url: string;
+  file_name: string;
+  created_at: string;
+};
+
 type EasyApplyModalProps = {
   job: {
     id: number;
@@ -16,8 +23,9 @@ export const EasyApplyModal: React.FC<EasyApplyModalProps> = ({
   onClose,
   onApplied,
 }) => {
-  const [loadingProfile, setLoadingProfile] = useState(true);
-  const [savedResumeUrl, setSavedResumeUrl] = useState<string | null>(null);
+  const [loadingResumes, setLoadingResumes] = useState(true);
+  const [savedResumes, setSavedResumes] = useState<SavedResume[]>([]);
+  const [selectedResumeUrl, setSelectedResumeUrl] = useState<string>("");
   const [useNewResume, setUseNewResume] = useState(false);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [note, setNote] = useState("");
@@ -30,28 +38,35 @@ export const EasyApplyModal: React.FC<EasyApplyModalProps> = ({
       typeof window !== "undefined" ? localStorage.getItem("token") : null;
 
     if (!token) {
-      setLoadingProfile(false);
+      setLoadingResumes(false);
       setError("Please sign in to apply for this role.");
       return;
     }
 
     (async () => {
       try {
-        const res = await apiFetch("/users/me", {
+        const res = await apiFetch("/members/resumes", {
           headers: { Authorization: `Bearer ${token}` },
         });
         if (res.ok) {
-          const data = await res.json();
+          const data: SavedResume[] = await res.json();
           if (active) {
-            const existingUrl = data?.resume_url || null;
-            setSavedResumeUrl(existingUrl);
-            setUseNewResume(!existingUrl);
+            const list = Array.isArray(data) ? data : [];
+            setSavedResumes(list);
+            if (list.length > 0) {
+              setSelectedResumeUrl(list[0].resume_url);
+              setUseNewResume(false);
+            } else {
+              setUseNewResume(true);
+            }
           }
+        } else {
+          if (active) setUseNewResume(true);
         }
-      } catch (err) {
-        console.error("Failed to load saved resume:", err);
+      } catch {
+        if (active) setUseNewResume(true);
       } finally {
-        if (active) setLoadingProfile(false);
+        if (active) setLoadingResumes(false);
       }
     })();
 
@@ -73,11 +88,12 @@ export const EasyApplyModal: React.FC<EasyApplyModalProps> = ({
 
     setSubmitting(true);
     try {
-      let resumeUrlToUse = savedResumeUrl;
+      let resumeUrlToUse = selectedResumeUrl;
 
+      // 1. Upload new resume using exact ResumeManager endpoint if needed
       if (useNewResume || !resumeUrlToUse) {
         if (!selectedFile) {
-          setError("Please choose a resume file (PDF, DOC, or DOCX).");
+          setError("Please select a resume file (PDF, DOC, or DOCX).");
           setSubmitting(false);
           return;
         }
@@ -93,19 +109,24 @@ export const EasyApplyModal: React.FC<EasyApplyModalProps> = ({
           body: formData,
         });
 
-        const uploadData = await uploadRes.json();
+        const uploadText = await uploadRes.text();
+        let uploadData: any = {};
+        try {
+          uploadData = uploadText ? JSON.parse(uploadText) : {};
+        } catch {
+          throw new Error(
+            `Resume upload returned non-JSON (${uploadRes.status}).`
+          );
+        }
+
         if (!uploadRes.ok) {
           throw new Error(uploadData.error || "Failed to upload resume.");
         }
 
-        resumeUrlToUse =
-          uploadData.resume_url ||
-          uploadData.resumeUrl ||
-          uploadData.resume?.url ||
-          uploadData.url ||
-          null;
+        resumeUrlToUse = uploadData.resume_url;
       }
 
+      // 2. Submit application linked to job.id
       const applyRes = await apiFetch(`/jobs/${job.id}/apply`, {
         method: "POST",
         headers: {
@@ -118,7 +139,16 @@ export const EasyApplyModal: React.FC<EasyApplyModalProps> = ({
         }),
       });
 
-      const applyData = await applyRes.json();
+      const applyText = await applyRes.text();
+      let applyData: any = {};
+      try {
+        applyData = applyText ? JSON.parse(applyText) : {};
+      } catch {
+        throw new Error(
+          `Apply endpoint returned non-JSON (${applyRes.status}). Make sure your backend server was restarted.`
+        );
+      }
+
       if (!applyRes.ok) {
         throw new Error(applyData.error || "Failed to submit application.");
       }
@@ -126,7 +156,7 @@ export const EasyApplyModal: React.FC<EasyApplyModalProps> = ({
       onApplied(job.id);
       onClose();
     } catch (err: any) {
-      setError(err.message || "Something went wrong submitting your application.");
+      setError(err.message || "Something went wrong.");
     } finally {
       setSubmitting(false);
     }
@@ -161,33 +191,44 @@ export const EasyApplyModal: React.FC<EasyApplyModalProps> = ({
           </button>
         </div>
 
-        {loadingProfile ? (
-          <p className="py-6 text-sm text-gray-500">Checking your profile...</p>
+        {loadingResumes ? (
+          <p className="py-6 text-sm text-gray-500">Loading your resumes...</p>
         ) : (
           <form onSubmit={handleSubmit} className="space-y-4">
-            {savedResumeUrl && !useNewResume ? (
-              <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-3.5 text-sm">
-                <p className="font-semibold text-emerald-900">
-                  Saved resume ready
-                </p>
-                <p className="text-xs text-emerald-800 mt-0.5">
-                  Your application will include your saved YPropel resume.
-                </p>
-                <div className="mt-2 flex flex-wrap items-center gap-4 text-xs">
-                  <a
-                    href={savedResumeUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="font-medium text-emerald-700 underline hover:text-emerald-900"
-                  >
-                    View Saved Resume
-                  </a>
+            {savedResumes.length > 0 && !useNewResume ? (
+              <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-3.5 text-sm space-y-2">
+                <label className="block font-semibold text-emerald-900">
+                  Select Saved Resume
+                </label>
+                <select
+                  value={selectedResumeUrl}
+                  onChange={(e) => setSelectedResumeUrl(e.target.value)}
+                  className="w-full rounded border border-emerald-300 bg-white p-2 text-sm text-gray-800"
+                >
+                  {savedResumes.map((r) => (
+                    <option key={r.id} value={r.resume_url}>
+                      {r.file_name} (
+                      {new Date(r.created_at).toLocaleDateString()})
+                    </option>
+                  ))}
+                </select>
+                <div className="flex flex-wrap items-center gap-4 text-xs pt-1">
+                  {selectedResumeUrl && (
+                    <a
+                      href={selectedResumeUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="font-medium text-emerald-700 underline hover:text-emerald-900"
+                    >
+                      Preview Selected Resume
+                    </a>
+                  )}
                   <button
                     type="button"
                     onClick={() => setUseNewResume(true)}
                     className="text-gray-600 underline hover:text-gray-900"
                   >
-                    Upload a different resume
+                    + Upload a new resume
                   </button>
                 </div>
               </div>
@@ -202,7 +243,7 @@ export const EasyApplyModal: React.FC<EasyApplyModalProps> = ({
                   onChange={(e) => setSelectedFile(e.target.files?.[0] || null)}
                   className="w-full rounded-lg border border-gray-300 p-2 text-sm text-gray-700"
                 />
-                {savedResumeUrl && (
+                {savedResumes.length > 0 && (
                   <button
                     type="button"
                     onClick={() => {
@@ -211,7 +252,7 @@ export const EasyApplyModal: React.FC<EasyApplyModalProps> = ({
                     }}
                     className="mt-1.5 text-xs text-gray-600 underline hover:text-gray-900"
                   >
-                    Use my saved resume instead
+                    Choose from my saved resumes instead
                   </button>
                 )}
               </div>
