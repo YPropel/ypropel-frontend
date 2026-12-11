@@ -3,6 +3,8 @@ import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/router";
 import { apiFetch } from "../../apiClient";
+import Avatar from "../../components/Avatar";
+import ChatWindow from "../../components/ChatWindow";
 
 interface JobItem {
   id: number;
@@ -41,6 +43,52 @@ interface ApplicationItem {
   note?: string | null;
   status?: string | null;
   created_at: string;
+}
+
+type MemberProfile = {
+  id: number;
+  name: string;
+  email?: string;
+  tagline?: string;
+  photo_url?: string;
+  skills?: string;
+  experience_level?: string;
+  major?: string;
+  major_other?: string | null;
+  university?: string;
+  graduation_year?: number | string | null;
+  title?: string;
+  company?: string;
+  courses_completed?: string;
+  volunteering_work?: string;
+  projects_completed?: string;
+  country?: string;
+  state?: string;
+  city?: string;
+  open_to_opportunities?: boolean;
+  pipeline_opt_in?: boolean;
+  target_roles?: string[];
+  target_role_other?: string | null;
+  resume_url?: string | null;
+};
+
+const BEFORE_2015_VALUE = 2014;
+
+function formatGraduationYear(year?: number | string | null) {
+  if (!year) return null;
+  return Number(year) === BEFORE_2015_VALUE ? "Before 2015" : String(year);
+}
+
+function getMemberTargetRoles(member: MemberProfile): string[] {
+  const roles = Array.isArray(member.target_roles)
+    ? member.target_roles.filter((r) => typeof r === "string" && r.trim() !== "")
+    : [];
+  const other =
+    typeof member.target_role_other === "string" &&
+    member.target_role_other.trim() !== ""
+      ? [member.target_role_other.trim()]
+      : [];
+  return Array.from(new Set([...roles, ...other]));
 }
 
 function getUserIdFromToken(): string | null {
@@ -86,6 +134,15 @@ const CompanyDetailsPage = () => {
   );
   const [showAllCompanyApplicants, setShowAllCompanyApplicants] =
     useState(false);
+
+  // Member Profile & Chat modal state (matching MembersDirectory)
+  const [viewingMember, setViewingMember] = useState<MemberProfile | null>(
+    null
+  );
+  const [loadingMemberId, setLoadingMemberId] = useState<number | null>(null);
+  const [chatWithMember, setChatWithMember] = useState<MemberProfile | null>(
+    null
+  );
 
   const [editingJob, setEditingJob] = useState<JobItem | null>(null);
   const [savingEdit, setSavingEdit] = useState(false);
@@ -261,6 +318,54 @@ const CompanyDetailsPage = () => {
       setApplicationsError("Network error loading applicants.");
     } finally {
       setLoadingApplications(false);
+    }
+  };
+
+  const handleViewMemberProfile = async (app: ApplicationItem) => {
+    const token =
+      typeof window !== "undefined" ? localStorage.getItem("token") : null;
+
+    const fallbackMember: MemberProfile = {
+      id: app.user_id,
+      name: app.candidate_name || app.name || `Member #${app.user_id}`,
+      email: app.candidate_email || app.email || undefined,
+      university: app.university || undefined,
+      major: app.major || undefined,
+      graduation_year: app.graduation_year || undefined,
+      photo_url: app.photo_url || undefined,
+      resume_url: app.resume_url,
+    };
+
+    if (!token) {
+      setViewingMember(fallbackMember);
+      return;
+    }
+
+    setLoadingMemberId(app.user_id);
+    try {
+      const res = await apiFetch("/users", {
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      });
+      if (res.ok) {
+        const allUsers: MemberProfile[] = await res.json();
+        const matched = Array.isArray(allUsers)
+          ? allUsers.find((u) => Number(u.id) === Number(app.user_id))
+          : null;
+        if (matched) {
+          setViewingMember({
+            ...matched,
+            resume_url: matched.resume_url || app.resume_url,
+          });
+          return;
+        }
+      }
+      setViewingMember(fallbackMember);
+    } catch {
+      setViewingMember(fallbackMember);
+    } finally {
+      setLoadingMemberId(null);
     }
   };
 
@@ -676,7 +781,7 @@ const CompanyDetailsPage = () => {
       {/* View Applicants Modal */}
       {viewingApplicantsForJob && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+          className="fixed inset-0 z-40 flex items-center justify-center bg-black/50 p-4"
           onClick={() => setViewingApplicantsForJob(null)}
         >
           <div
@@ -743,7 +848,7 @@ const CompanyDetailsPage = () => {
                     app.university,
                     app.major,
                     app.graduation_year
-                      ? `Class of ${app.graduation_year}`
+                      ? `Class of ${formatGraduationYear(app.graduation_year)}`
                       : null,
                   ].filter(Boolean);
 
@@ -753,13 +858,11 @@ const CompanyDetailsPage = () => {
                       className="py-4 flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4"
                     >
                       <div className="flex items-start gap-3 text-sm">
-                        {app.photo_url && (
-                          <img
-                            src={app.photo_url}
-                            alt={displayName}
-                            className="h-10 w-10 rounded-full object-cover border border-gray-200 shrink-0"
-                          />
-                        )}
+                        <Avatar
+                          name={displayName}
+                          photoUrl={app.photo_url || undefined}
+                          size={44}
+                        />
 
                         <div className="space-y-1">
                           <div className="flex flex-wrap items-center gap-2">
@@ -806,14 +909,16 @@ const CompanyDetailsPage = () => {
                       </div>
 
                       <div className="flex flex-wrap items-center gap-2 shrink-0">
-                        <Link
-                          href={`/members/${app.user_id}`}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="rounded-lg border border-blue-900 px-3 py-2 text-xs font-semibold text-blue-900 hover:bg-blue-50"
+                        <button
+                          type="button"
+                          onClick={() => handleViewMemberProfile(app)}
+                          disabled={loadingMemberId === app.user_id}
+                          className="rounded-lg border border-blue-900 px-3 py-2 text-xs font-semibold text-blue-900 hover:bg-blue-50 disabled:opacity-50"
                         >
-                          View Profile
-                        </Link>
+                          {loadingMemberId === app.user_id
+                            ? "Loading..."
+                            : "View Profile"}
+                        </button>
 
                         {app.resume_url ? (
                           <a
@@ -835,6 +940,254 @@ const CompanyDetailsPage = () => {
                 })}
               </div>
             )}
+          </div>
+        </div>
+      )}
+
+      {/* Full Read-only Member Profile Modal (matching MembersDirectory) */}
+      {viewingMember && (
+        <div
+          className="fixed inset-0 bg-black bg-opacity-50 flex justify-center items-center z-50 p-4"
+          onClick={() => setViewingMember(null)}
+        >
+          <div
+            className="bg-white p-6 rounded-lg shadow-xl w-full max-w-2xl max-h-[85vh] overflow-y-auto relative"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button
+              type="button"
+              onClick={() => setViewingMember(null)}
+              className="absolute top-3 right-4 text-gray-500 hover:text-gray-800 text-2xl font-bold"
+              aria-label="Close profile"
+            >
+              &times;
+            </button>
+
+            {/* Header: Avatar, Name, Title, Experience & Opportunity Status */}
+            <div className="flex items-start gap-4 border-b pb-4 mb-4">
+              <Avatar
+                name={viewingMember.name}
+                photoUrl={viewingMember.photo_url}
+                size={80}
+              />
+              <div className="flex-grow">
+                <h2 className="text-2xl font-bold text-[#001f3f]">
+                  {viewingMember.name}
+                </h2>
+                {viewingMember.title && (
+                  <p className="text-base font-medium text-gray-700">
+                    {viewingMember.title}
+                  </p>
+                )}
+                {viewingMember.tagline && (
+                  <p className="text-sm text-gray-600 mt-0.5">
+                    {viewingMember.tagline}
+                  </p>
+                )}
+                <div className="flex flex-wrap gap-2 mt-2">
+                  {viewingMember.experience_level && (
+                    <span className="inline-block px-2.5 py-0.5 text-xs font-semibold rounded-full bg-blue-100 text-blue-800">
+                      {viewingMember.experience_level}
+                    </span>
+                  )}
+                  {viewingMember.open_to_opportunities !== false && (
+                    <span className="inline-block px-2.5 py-0.5 text-xs font-semibold rounded-full bg-green-100 text-green-800">
+                      Open to Opportunities
+                    </span>
+                  )}
+                  {viewingMember.pipeline_opt_in !== false && (
+                    <span className="inline-block px-2.5 py-0.5 text-xs font-semibold rounded-full bg-indigo-100 text-indigo-800">
+                      Active in Company Pipelines
+                    </span>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            {/* Target Roles / Job Categories */}
+            <div className="mb-4 pb-4 border-b">
+              <h3 className="text-xs font-bold uppercase tracking-wider text-gray-500 mb-2">
+                Target Roles &amp; Pipeline Interests
+              </h3>
+              {getMemberTargetRoles(viewingMember).length > 0 ? (
+                <div className="flex flex-wrap gap-1.5">
+                  {getMemberTargetRoles(viewingMember).map((role) => (
+                    <span
+                      key={role}
+                      className="px-2.5 py-1 text-xs font-medium rounded-full bg-blue-50 text-blue-800 border border-blue-200"
+                    >
+                      {role}
+                    </span>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-sm text-gray-500">
+                  No target roles specified yet.
+                </p>
+              )}
+            </div>
+
+            {/* Overview Grid: Education, Work & Location */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm text-gray-800 mb-4 pb-4 border-b">
+              <div>
+                <span className="block text-xs font-semibold text-gray-500">
+                  University
+                </span>
+                <span>{viewingMember.university || "Not provided"}</span>
+              </div>
+              <div>
+                <span className="block text-xs font-semibold text-gray-500">
+                  Graduation Year
+                </span>
+                <span>
+                  {formatGraduationYear(viewingMember.graduation_year) ||
+                    "Not provided"}
+                </span>
+              </div>
+              <div>
+                <span className="block text-xs font-semibold text-gray-500">
+                  Major
+                </span>
+                <span>
+                  {viewingMember.major_other ||
+                    viewingMember.major ||
+                    "Not provided"}
+                </span>
+              </div>
+              <div>
+                <span className="block text-xs font-semibold text-gray-500">
+                  Experience Level
+                </span>
+                <span>{viewingMember.experience_level || "Not provided"}</span>
+              </div>
+              <div>
+                <span className="block text-xs font-semibold text-gray-500">
+                  Current / Past Company
+                </span>
+                <span>{viewingMember.company || "Not provided"}</span>
+              </div>
+              <div>
+                <span className="block text-xs font-semibold text-gray-500">
+                  Location
+                </span>
+                <span>
+                  {[viewingMember.city, viewingMember.state, viewingMember.country]
+                    .filter(Boolean)
+                    .join(", ") || "Not provided"}
+                </span>
+              </div>
+            </div>
+
+            {/* Detailed Sections: Skills, Courses, Projects, Volunteering */}
+            <div className="space-y-4 text-sm text-gray-800">
+              <div>
+                <h3 className="text-xs font-bold uppercase tracking-wider text-gray-500">
+                  Skills
+                </h3>
+                <p className="mt-1 whitespace-pre-line text-gray-700">
+                  {viewingMember.skills && viewingMember.skills.trim() !== ""
+                    ? viewingMember.skills
+                    : "Not provided"}
+                </p>
+              </div>
+
+              <div>
+                <h3 className="text-xs font-bold uppercase tracking-wider text-gray-500">
+                  Courses Completed
+                </h3>
+                <p className="mt-1 whitespace-pre-line text-gray-700">
+                  {viewingMember.courses_completed &&
+                  viewingMember.courses_completed.trim() !== ""
+                    ? viewingMember.courses_completed
+                    : "Not provided"}
+                </p>
+              </div>
+
+              <div>
+                <h3 className="text-xs font-bold uppercase tracking-wider text-gray-500">
+                  Projects Completed
+                </h3>
+                <p className="mt-1 whitespace-pre-line text-gray-700">
+                  {viewingMember.projects_completed &&
+                  viewingMember.projects_completed.trim() !== ""
+                    ? viewingMember.projects_completed
+                    : "Not provided"}
+                </p>
+              </div>
+
+              <div>
+                <h3 className="text-xs font-bold uppercase tracking-wider text-gray-500">
+                  Volunteering Work
+                </h3>
+                <p className="mt-1 whitespace-pre-line text-gray-700">
+                  {viewingMember.volunteering_work &&
+                  viewingMember.volunteering_work.trim() !== ""
+                    ? viewingMember.volunteering_work
+                    : "Not provided"}
+                </p>
+              </div>
+
+              {viewingMember.resume_url && (
+                <div>
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-gray-500">
+                    Resume
+                  </h3>
+                  <a
+                    href={viewingMember.resume_url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-block mt-1 text-blue-600 hover:underline font-medium"
+                  >
+                    View / Download Resume
+                  </a>
+                </div>
+              )}
+            </div>
+
+            {/* Footer Buttons */}
+            <div className="mt-6 pt-4 border-t flex justify-end gap-3">
+              <button
+                type="button"
+                onClick={() => {
+                  const target = viewingMember;
+                  setViewingMember(null);
+                  setChatWithMember(target);
+                }}
+                className="bg-green-600 text-white px-4 py-2 rounded hover:bg-green-700 text-sm font-medium"
+              >
+                Send Message
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewingMember(null)}
+                className="border border-gray-300 text-gray-700 px-4 py-2 rounded hover:bg-gray-100 text-sm font-medium"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Chat Modal */}
+      {chatWithMember && (
+        <div
+          className="fixed inset-0 bg-black bg-opacity-50 flex justify-center items-center z-50 p-4"
+          onClick={() => setChatWithMember(null)}
+        >
+          <div
+            className="bg-white p-6 rounded shadow-lg w-11/12 max-w-3xl max-h-[80vh] overflow-auto relative"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button
+              type="button"
+              onClick={() => setChatWithMember(null)}
+              className="absolute top-2 right-2 text-gray-500 hover:text-gray-700 text-2xl font-bold"
+              aria-label="Close chat"
+            >
+              &times;
+            </button>
+            <ChatWindow otherUserId={chatWithMember.id} />
           </div>
         </div>
       )}
