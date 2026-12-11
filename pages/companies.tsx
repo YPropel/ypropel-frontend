@@ -175,7 +175,7 @@ const CompaniesPage = () => {
                   onClick={() => router.push(`/company/${company.id}`)}
                   className="px-4 py-2 bg-blue-500 text-white rounded hover:bg-blue-600"
                 >
-                  View Profile
+                  Company Profile/Posted Jobs
                 </button>
 
                 {own && (
