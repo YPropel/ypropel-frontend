@@ -174,11 +174,12 @@ export default function EmployerPipelinePage() {
   const [upgradeModalPillar, setUpgradeModalPillar] = useState<string | null>(
     null
   );
+  const [upgradingPlan, setUpgradingPlan] = useState(false);
 
   const queryCompanyId =
-    typeof router.query.companyId === "string" && router.query.companyId.trim()
-      ? router.query.companyId.trim()
-      : null;
+    (typeof router.query.companyId === "string" && router.query.companyId.trim()) ||
+    (typeof router.query.companyid === "string" && router.query.companyid.trim()) ||
+    null;
 
   useEffect(() => {
     if (!router.isReady) return;
@@ -267,9 +268,49 @@ export default function EmployerPipelinePage() {
     } catch {}
     const query: Record<string, string> = { companyId: nextCompanyId };
     if (selectedPool !== "all") query.pool = selectedPool;
-    router.replace({ pathname: "/pipeline", query }, undefined, {
+    router.replace({ pathname: router.pathname, query }, undefined, {
       shallow: true,
     });
+  };
+
+  const handleUpgradeToUnlimited = async () => {
+    const token =
+      typeof window !== "undefined" ? localStorage.getItem("token") : null;
+
+    if (!token) {
+      router.push("/main");
+      return;
+    }
+
+    setUpgradingPlan(true);
+    try {
+      const res = await apiFetch(
+        "/payment/create-subscription-checkout-session",
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({
+            companyId: selectedCompanyId ? Number(selectedCompanyId) : undefined,
+          }),
+        }
+      );
+
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data?.url) {
+        alert(data?.error || "Could not start subscription checkout.");
+        return;
+      }
+
+      window.location.href = data.url;
+    } catch (err) {
+      console.error("Upgrade checkout error:", err);
+      alert("Network error starting subscription checkout.");
+    } finally {
+      setUpgradingPlan(false);
+    }
   };
 
   useEffect(() => {
@@ -296,7 +337,7 @@ export default function EmployerPipelinePage() {
       setSelectedPool(rawPool);
     } else {
       setSelectedPool("all");
-      router.replace("/pipeline", undefined, { shallow: true });
+      router.replace(router.pathname, undefined, { shallow: true });
     }
   }, [router.isReady, router.query.pool, pillars, activePillars, loading, router]);
 
@@ -416,7 +457,7 @@ export default function EmployerPipelinePage() {
     if (selectedCompanyId) query.companyId = selectedCompanyId;
     router.replace(
       {
-        pathname: "/pipeline",
+        pathname: router.pathname,
         query: Object.keys(query).length > 0 ? query : undefined,
       },
       undefined,
@@ -576,7 +617,9 @@ export default function EmployerPipelinePage() {
                 href="/CreateCompany?role=employer"
                 className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700"
               >
-                {isSignedIn ? "Create Another Company" : "Create Free Company Profile"}
+                {isSignedIn
+                  ? "Create Another Company"
+                  : "Create Free Company Profile"}
               </Link>
             </div>
           </div>
@@ -630,7 +673,7 @@ export default function EmployerPipelinePage() {
                       {currentPoolSavedCount} saved · Unlimited Plan
                     </span>
                   ) : selectedPool !== "all" ? (
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       <span
                         className={`inline-flex items-center rounded-full px-3 py-1.5 text-xs font-bold ${
                           isSelectedPoolFull
@@ -638,22 +681,36 @@ export default function EmployerPipelinePage() {
                             : "bg-blue-50 text-blue-900 border border-blue-200"
                         }`}
                       >
-                        Pool: {currentPoolSavedCount} / {FREE_POOL_CANDIDATE_LIMIT} candidates
+                        Free Plan: {currentPoolSavedCount} /{" "}
+                        {FREE_POOL_CANDIDATE_LIMIT} candidates per pool
                       </span>
-                      {isSelectedPoolFull && (
-                        <button
-                          type="button"
-                          onClick={() => setUpgradeModalPillar(selectedPool)}
-                          className="text-xs font-semibold text-blue-700 hover:underline"
-                        >
-                          Upgrade ($249/mo)
-                        </button>
-                      )}
+                      <button
+                        type="button"
+                        disabled={upgradingPlan}
+                        onClick={handleUpgradeToUnlimited}
+                        className="rounded-lg bg-blue-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-950 disabled:opacity-60"
+                      >
+                        {upgradingPlan
+                          ? "Redirecting..."
+                          : "Upgrade for Unlimited ($249/mo)"}
+                      </button>
                     </div>
                   ) : (
-                    <span className="inline-flex items-center rounded-full bg-blue-50 border border-blue-200 px-3 py-1.5 text-xs font-bold text-blue-900">
-                      Up to {FREE_POOL_CANDIDATE_LIMIT} candidates per pool
-                    </span>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="inline-flex items-center rounded-full bg-blue-50 border border-blue-200 px-3 py-1.5 text-xs font-bold text-blue-900">
+                        Free Plan: Up to {FREE_POOL_CANDIDATE_LIMIT} candidates per pool
+                      </span>
+                      <button
+                        type="button"
+                        disabled={upgradingPlan}
+                        onClick={handleUpgradeToUnlimited}
+                        className="rounded-lg bg-blue-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-950 disabled:opacity-60"
+                      >
+                        {upgradingPlan
+                          ? "Redirecting..."
+                          : "Upgrade for Unlimited ($249/mo)"}
+                      </button>
+                    </div>
                   )}
                 </div>
               )}
@@ -725,8 +782,8 @@ export default function EmployerPipelinePage() {
                 No matching opted-in candidates for this filter yet
               </h2>
               <p className="text-sm text-gray-600 max-w-lg mx-auto">
-                Try switching to another pipeline track, clearing your search keyword, or
-                emailing{" "}
+                Try switching to another pipeline track, clearing your search
+                keyword, or emailing{" "}
                 <a
                   href="mailto:ypropel@ypropel.com"
                   className="underline font-semibold text-emerald-700"
@@ -916,19 +973,20 @@ export default function EmployerPipelinePage() {
               onClick={(e) => e.stopPropagation()}
             >
               <span className="inline-block rounded-full bg-amber-100 px-3 py-1 text-xs font-bold text-amber-900">
-                {FREE_POOL_CANDIDATE_LIMIT} / {FREE_POOL_CANDIDATE_LIMIT} Candidates Saved
+                Free Plan Limit Reached ({FREE_POOL_CANDIDATE_LIMIT} /{" "}
+                {FREE_POOL_CANDIDATE_LIMIT} per pool)
               </span>
               <h2 className="text-xl font-bold text-blue-900">
-                Upgrade to Add More Candidates
+                Upgrade for Unlimited Candidates in Pools
               </h2>
               <p className="text-sm text-gray-600">
                 {upgradeModalPillarLabel
-                  ? `You've reached the ${FREE_POOL_CANDIDATE_LIMIT}-candidate limit for your ${upgradeModalPillarLabel} pool on your current plan. `
-                  : `You've reached the ${FREE_POOL_CANDIDATE_LIMIT}-candidate pool limit on your current plan. `}
+                  ? `The Free plan includes up to ${FREE_POOL_CANDIDATE_LIMIT} candidates per pool, and your ${upgradeModalPillarLabel} pool is full. `
+                  : `The Free plan includes up to ${FREE_POOL_CANDIDATE_LIMIT} candidates per pool. `}
                 Upgrade to the{" "}
-                <strong>Pipeline &amp; Recruiting Plan ($249/mo)</strong> to save
-                unlimited candidates across every track, run pipeline outreach,
-                and post unlimited active jobs.
+                <strong>Pipeline &amp; Recruiting Plan ($249/mo)</strong> to unlock{" "}
+                <strong>unlimited candidates per pool</strong>, unlimited active
+                posts, and pipeline outreach.
               </p>
 
               <div className="flex justify-end gap-3 pt-2">
@@ -941,10 +999,13 @@ export default function EmployerPipelinePage() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => router.push("/subscription")}
-                  className="rounded-lg bg-blue-900 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-950"
+                  disabled={upgradingPlan}
+                  onClick={handleUpgradeToUnlimited}
+                  className="rounded-lg bg-blue-900 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-950 disabled:opacity-60"
                 >
-                  Upgrade to $249/mo
+                  {upgradingPlan
+                    ? "Redirecting..."
+                    : "Upgrade for Unlimited ($249/mo)"}
                 </button>
               </div>
             </div>
