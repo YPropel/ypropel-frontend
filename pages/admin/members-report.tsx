@@ -1,7 +1,5 @@
-"use client";
-
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter } from "next/router";
 
 interface MemberRow {
   id: number | string;
@@ -50,27 +48,27 @@ interface RecentVisitRow {
 }
 
 interface MembersReportResponse {
-  range: { from: string; to: string; mode: string };
+  range?: { from: string; to: string; mode: string };
   totalMembers: number;
   newMembersCount: number;
   members: MemberRow[];
-  summary: {
+  summary?: {
     totalMembers: number;
     newMembersInRange: number;
     last7DaysMembers: number;
     last30DaysMembers: number;
   };
-  dailySignups: DailySignupRow[];
+  dailySignups?: DailySignupRow[];
 }
 
 interface VisitorsReportResponse {
-  range: { from: string; to: string; mode: string };
+  range?: { from: string; to: string; mode: string };
   visitorsFromMembers: number;
   visitorsFromGuests: number;
   uniqueMemberVisits: number;
   uniqueGuestVisits: number;
   topGuestUrls: TopGuestUrlRow[];
-  summary: {
+  summary?: {
     totalVisits: number;
     uniqueVisitors: number;
     visitorsFromMembers: number;
@@ -78,12 +76,12 @@ interface VisitorsReportResponse {
     uniqueMemberVisits: number;
     uniqueGuestVisits: number;
   };
-  topPages: TopPageRow[];
-  dailyVisits: DailyVisitRow[];
-  recentVisits: RecentVisitRow[];
+  topPages?: TopPageRow[];
+  dailyVisits?: DailyVisitRow[];
+  recentVisits?: RecentVisitRow[];
 }
 
-const API_BASE = process.env.NEXT_PUBLIC_API_URL || "";
+const apiBase = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:4000";
 
 function toLocalDateStr(date: Date = new Date()): string {
   const y = date.getFullYear();
@@ -101,7 +99,7 @@ function shiftDaysLocal(daysBack: number): string {
 function formatDateTime(iso?: string | null): string {
   if (!iso) return "—";
   const parsed = new Date(iso);
-  if (Number.isNaN(parsed.getTime())) return iso;
+  if (Number.isNaN(parsed.getTime())) return "—";
   return parsed.toLocaleString(undefined, {
     month: "short",
     day: "numeric",
@@ -146,23 +144,26 @@ export default function MembersReport() {
 
   const [membersData, setMembersData] = useState<MembersReportResponse | null>(null);
   const [visitorsData, setVisitorsData] = useState<VisitorsReportResponse | null>(null);
-  const [loading, setLoading] = useState<boolean>(true);
-  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState<boolean>(false);
+  const [err, setErr] = useState<string | null>(null);
 
   const tzOffset = useMemo(() => new Date().getTimezoneOffset(), []);
 
-  const loadReports = useCallback(async () => {
+  function getAuthHeaders() {
+    const token =
+      typeof window !== "undefined" ? localStorage.getItem("token") : null;
+    return {
+      "Content-Type": "application/json",
+      Authorization: token ? `Bearer ${token}` : "",
+    };
+  }
+
+  const loadAll = useCallback(async () => {
     setLoading(true);
-    setError(null);
+    setErr(null);
 
     const safeFrom = from <= to ? from : to;
     const safeTo = from <= to ? to : from;
-
-    const token =
-      typeof window !== "undefined" ? localStorage.getItem("token") : null;
-    const headers: HeadersInit = token
-      ? { Authorization: `Bearer ${token}` }
-      : {};
 
     const memberParams = new URLSearchParams({
       from: safeFrom,
@@ -181,39 +182,41 @@ export default function MembersReport() {
 
     try {
       const [mRes, vRes] = await Promise.all([
-        fetch(`${API_BASE}/reports/members?${memberParams.toString()}`, {
-          headers,
-          credentials: "include",
-          cache: "no-store",
+        fetch(`${apiBase}/reports/members?${memberParams.toString()}`, {
+          headers: getAuthHeaders(),
         }),
-        fetch(`${API_BASE}/reports/visitors?${visitorParams.toString()}`, {
-          headers,
-          credentials: "include",
-          cache: "no-store",
+        fetch(`${apiBase}/reports/visitors?${visitorParams.toString()}`, {
+          headers: getAuthHeaders(),
         }),
       ]);
 
-      if (!mRes.ok || !vRes.ok) {
-        throw new Error(
-          `Failed to load report (members: ${mRes.status}, visitors: ${vRes.status})`
-        );
+      if (
+        mRes.status === 401 ||
+        mRes.status === 403 ||
+        vRes.status === 401 ||
+        vRes.status === 403
+      ) {
+        setErr("Unauthorized. Please log in as an admin.");
+        return;
       }
+      if (!mRes.ok) throw new Error(`Failed to fetch members report (${mRes.status})`);
+      if (!vRes.ok) throw new Error(`Failed to fetch visitors report (${vRes.status})`);
 
       const [mJson, vJson]: [MembersReportResponse, VisitorsReportResponse] =
         await Promise.all([mRes.json(), vRes.json()]);
 
       setMembersData(mJson);
       setVisitorsData(vJson);
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Error loading reports");
+    } catch (e: any) {
+      setErr(e?.message || "Failed to load reports");
     } finally {
       setLoading(false);
     }
   }, [from, to, search, memberScope, tzOffset]);
 
   useEffect(() => {
-    loadReports();
-  }, [loadReports]);
+    loadAll();
+  }, [loadAll]);
 
   const applyPreset = (daysBack: number) => {
     setFrom(shiftDaysLocal(daysBack));
@@ -266,19 +269,18 @@ export default function MembersReport() {
     return Array.from(map.values()).sort((a, b) => a.day.localeCompare(b.day));
   }, [visitorsData, membersData]);
 
+  const todayMax = toLocalDateStr();
+
   return (
-    <div className="mx-auto max-w-6xl space-y-6 p-6 text-slate-900">
-      {/* Top Bar */}
+    <div className="max-w-6xl mx-auto p-6 space-y-6 text-slate-900">
+      {/* Header & Quick Presets */}
       <div className="flex flex-col gap-4 rounded-xl border border-slate-200 bg-white p-5 shadow-sm md:flex-row md:items-center md:justify-between">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight">
+          <h1 className="text-3xl font-bold tracking-tight">
             Members &amp; Visitors Report
           </h1>
           <p className="mt-1 text-sm text-slate-600">
-            Selected window:{" "}
-            <span className="font-semibold text-slate-900">
-              {from} → {to}
-            </span>
+            Showing data for <b>{from}</b> → <b>{to}</b>
           </p>
         </div>
 
@@ -307,138 +309,120 @@ export default function MembersReport() {
           <button
             type="button"
             onClick={() => router.push("/admin/VisitsReportGraph")}
-            className="rounded-lg bg-slate-900 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-slate-800"
+            className="px-4 py-1.5 bg-blue-600 text-white text-xs font-semibold rounded-lg hover:bg-blue-700 transition"
           >
-            View Visits Graph
+            View Visits Report Graph
           </button>
         </div>
       </div>
 
       {/* Filters */}
-      <div className="grid grid-cols-1 gap-4 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:grid-cols-2 lg:grid-cols-4">
-        <label className="flex flex-col text-xs font-medium text-slate-700">
-          From
-          <input
-            type="date"
-            value={from}
-            max={to}
-            onChange={(e) => setFrom(e.target.value)}
-            className="mt-1 rounded-lg border border-slate-300 px-3 py-2 text-sm"
-          />
-        </label>
+      <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm">
+        <div className="grid sm:grid-cols-4 gap-3 items-end">
+          <div>
+            <label className="block text-xs font-medium text-slate-600 mb-1">
+              From
+            </label>
+            <input
+              type="date"
+              value={from}
+              max={todayMax}
+              onChange={(e) => setFrom(e.target.value)}
+              className="border border-slate-300 p-2 rounded-lg w-full text-sm"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-slate-600 mb-1">
+              To
+            </label>
+            <input
+              type="date"
+              value={to}
+              max={todayMax}
+              onChange={(e) => setTo(e.target.value)}
+              className="border border-slate-300 p-2 rounded-lg w-full text-sm"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-slate-600 mb-1">
+              Filter Members
+            </label>
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Name or email..."
+              className="border border-slate-300 p-2 rounded-lg w-full text-sm"
+            />
+          </div>
+          <div>
+            <button
+              type="button"
+              onClick={loadAll}
+              disabled={loading}
+              className="w-full bg-blue-600 text-white rounded-lg px-4 py-2 text-sm font-semibold hover:bg-blue-700 disabled:opacity-60"
+            >
+              {loading ? "Loading…" : "Apply"}
+            </button>
+          </div>
+        </div>
+        {err && <p className="text-sm text-red-600 mt-3">{err}</p>}
+      </div>
 
-        <label className="flex flex-col text-xs font-medium text-slate-700">
-          To
-          <input
-            type="date"
-            value={to}
-            min={from}
-            onChange={(e) => setTo(e.target.value)}
-            className="mt-1 rounded-lg border border-slate-300 px-3 py-2 text-sm"
-          />
-        </label>
+      {/* Selected Period Totals */}
+      <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm">
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <h2 className="text-xl font-semibold">Selected Period Totals</h2>
+          <span className="text-xs text-slate-500">
+            All-Time Total Members:{" "}
+            <b className="text-slate-800">{membersData?.totalMembers ?? "N/A"}</b>
+            {membersData?.summary && (
+              <>
+                {" "}
+                · Last 7d: <b>+{membersData.summary.last7DaysMembers}</b> · Last
+                30d: <b>+{membersData.summary.last30DaysMembers}</b>
+              </>
+            )}
+          </span>
+        </div>
 
-        <label className="flex flex-col text-xs font-medium text-slate-700">
-          Search Members
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Filter by name or email..."
-            className="mt-1 rounded-lg border border-slate-300 px-3 py-2 text-sm"
+        <div className="grid sm:grid-cols-5 gap-3">
+          <Stat
+            label="New Members Signed Up"
+            value={membersData?.newMembersCount ?? "N/A"}
           />
-        </label>
-
-        <div className="flex items-end">
-          <button
-            type="button"
-            onClick={loadReports}
-            disabled={loading}
-            className="w-full rounded-lg bg-teal-700 px-4 py-2 text-sm font-medium text-white hover:bg-teal-800 disabled:opacity-60"
-          >
-            {loading ? "Loading..." : "Refresh"}
-          </button>
+          <Stat
+            label="Visits — Members"
+            value={visitorsData?.visitorsFromMembers ?? "N/A"}
+          />
+          <Stat
+            label="Visits — Guests (non-members)"
+            value={visitorsData?.visitorsFromGuests ?? "N/A"}
+          />
+          <Stat
+            label="Unique Member Visits"
+            value={visitorsData?.uniqueMemberVisits ?? "N/A"}
+          />
+          <Stat
+            label="Unique Guest Visits"
+            value={visitorsData?.uniqueGuestVisits ?? "N/A"}
+          />
         </div>
       </div>
 
-      {error && (
-        <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">
-          {error}
-        </div>
-      )}
-
-      {/* KPI Cards */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-          <div className="text-xs font-medium uppercase tracking-wide text-slate-500">
-            New Members (Range)
-          </div>
-          <div className="mt-2 text-3xl font-bold">
-            {membersData?.newMembersCount ?? 0}
-          </div>
-          <div className="mt-1 text-xs text-slate-500">
-            All-time total:{" "}
-            <span className="font-semibold text-slate-700">
-              {membersData?.totalMembers ?? 0}
-            </span>
-          </div>
-        </div>
-
-        <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-          <div className="text-xs font-medium uppercase tracking-wide text-slate-500">
-            Guest Visits (Range)
-          </div>
-          <div className="mt-2 text-3xl font-bold">
-            {visitorsData?.visitorsFromGuests ?? 0}
-          </div>
-          <div className="mt-1 text-xs text-slate-500">
-            Unique guest IPs:{" "}
-            <span className="font-semibold text-slate-700">
-              {visitorsData?.uniqueGuestVisits ?? 0}
-            </span>
-          </div>
-        </div>
-
-        <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-          <div className="text-xs font-medium uppercase tracking-wide text-slate-500">
-            Member Visits (Range)
-          </div>
-          <div className="mt-2 text-3xl font-bold">
-            {visitorsData?.visitorsFromMembers ?? 0}
-          </div>
-          <div className="mt-1 text-xs text-slate-500">
-            Unique members:{" "}
-            <span className="font-semibold text-slate-700">
-              {visitorsData?.uniqueMemberVisits ?? 0}
-            </span>
-          </div>
-        </div>
-
-        <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-          <div className="text-xs font-medium uppercase tracking-wide text-slate-500">
-            Rolling Sign-Ups
-          </div>
-          <div className="mt-2 text-2xl font-bold">
-            +{membersData?.summary?.last7DaysMembers ?? 0}{" "}
-            <span className="text-sm font-normal text-slate-500">7d</span>
-          </div>
-          <div className="mt-1 text-xs text-slate-500">
-            30d:{" "}
-            <span className="font-semibold text-slate-700">
-              +{membersData?.summary?.last30DaysMembers ?? 0}
-            </span>
-          </div>
-        </div>
-      </div>
-
-      {/* Navigation Tabs */}
+      {/* Detailed Report Tabs */}
       <div className="flex flex-wrap gap-2 border-b border-slate-200 pb-3">
         {(
           [
             ["daily", "Daily Activity"],
             ["guestUrls", "Top Guest URLs"],
             ["allPages", "All Pages Breakdown"],
-            ["members", `Members (${membersData?.members?.length ?? 0})`],
+            [
+              "members",
+              `Members (${membersData?.members?.length ?? 0} / ${
+                membersData?.totalMembers ?? 0
+              })`,
+            ],
             ["recentVisits", "Recent Visits"],
           ] as const
         ).map(([key, label]) => (
@@ -448,7 +432,7 @@ export default function MembersReport() {
             onClick={() => setActiveTab(key)}
             className={`rounded-lg px-4 py-2 text-sm font-medium transition ${
               activeTab === key
-                ? "bg-slate-900 text-white"
+                ? "bg-blue-600 text-white"
                 : "border border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
             }`}
           >
@@ -478,7 +462,7 @@ export default function MembersReport() {
                 {combinedDailyRows.length === 0 ? (
                   <tr>
                     <td colSpan={5} className="py-6 text-center text-slate-500">
-                      No activity recorded for this range.
+                      No activity recorded in this range.
                     </td>
                   </tr>
                 ) : (
@@ -500,7 +484,7 @@ export default function MembersReport() {
                           ({row.uniqueMembers} unique)
                         </span>
                       </td>
-                      <td className="py-2.5 pl-4 font-semibold text-teal-700">
+                      <td className="py-2.5 pl-4 font-semibold text-blue-700">
                         {row.signups}
                       </td>
                     </tr>
@@ -517,9 +501,11 @@ export default function MembersReport() {
         <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h2 className="text-lg font-semibold">Top Guest URLs</h2>
+              <h2 className="text-lg font-semibold">
+                Top Guest URLs (Guests Only)
+              </h2>
               <p className="mt-0.5 text-xs text-slate-500">
-                Unauthenticated traffic ranked by unique guest IPs
+                Ranked by unique guest IPs in {from} → {to}
               </p>
             </div>
             <button
@@ -527,11 +513,11 @@ export default function MembersReport() {
               onClick={() =>
                 downloadCsv(
                   `top-guest-urls-${from}-to-${to}.csv`,
-                  ["Page URL", "Unique Guest IPs", "Total Guest Visits"],
+                  ["URL Path", "Total Visits", "Unique Guest Visits"],
                   (visitorsData?.topGuestUrls ?? []).map((r) => [
                     r.page_url,
-                    r.unique_guest_visits,
                     r.total_visits,
+                    r.unique_guest_visits,
                   ])
                 )
               }
@@ -545,16 +531,16 @@ export default function MembersReport() {
             <table className="min-w-full divide-y divide-slate-200 text-left text-sm">
               <thead>
                 <tr className="text-xs uppercase tracking-wider text-slate-500">
-                  <th className="py-2.5 pr-4">Page URL</th>
-                  <th className="py-2.5 px-4">Unique Guest IPs</th>
-                  <th className="py-2.5 pl-4">Total Guest Visits</th>
+                  <th className="py-2.5 pr-4">URL Path</th>
+                  <th className="py-2.5 px-4">Total Visits</th>
+                  <th className="py-2.5 pl-4">Unique Guest Visits</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {(visitorsData?.topGuestUrls ?? []).length === 0 ? (
                   <tr>
                     <td colSpan={3} className="py-6 text-center text-slate-500">
-                      No guest URL visits found for this range.
+                      No data in this range.
                     </td>
                   </tr>
                 ) : (
@@ -563,13 +549,13 @@ export default function MembersReport() {
                       key={`${row.page_url || "/"}__${idx}`}
                       className="hover:bg-slate-50"
                     >
-                      <td className="py-2.5 pr-4 font-mono text-xs text-slate-800">
+                      <td className="py-2.5 pr-4 font-mono text-xs">
                         {row.page_url || "/"}
                       </td>
-                      <td className="py-2.5 px-4 font-semibold">
+                      <td className="py-2.5 px-4">{row.total_visits}</td>
+                      <td className="py-2.5 pl-4 font-semibold">
                         {row.unique_guest_visits}
                       </td>
-                      <td className="py-2.5 pl-4">{row.total_visits}</td>
                     </tr>
                   ))
                 )}
@@ -608,7 +594,7 @@ export default function MembersReport() {
                       key={`${row.page_url || "/"}__${idx}`}
                       className="hover:bg-slate-50"
                     >
-                      <td className="py-2.5 pr-4 font-mono text-xs text-slate-800">
+                      <td className="py-2.5 pr-4 font-mono text-xs">
                         {row.page_url || "/"}
                       </td>
                       <td className="py-2.5 px-4 font-semibold">
@@ -641,12 +627,12 @@ export default function MembersReport() {
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 className="text-lg font-semibold">
-                {memberScope === "all"
-                  ? "All Members (Newest First)"
-                  : `Members Joined (${from} → ${to})`}
+                Total Members: {membersData?.totalMembers ?? "N/A"}
               </h2>
               <p className="mt-0.5 text-xs text-slate-500">
-                Showing {membersData?.members?.length ?? 0} member(s)
+                {memberScope === "all"
+                  ? "Showing all members (newest first)"
+                  : `Showing members who joined ${from} → ${to}`}
               </p>
             </div>
 
@@ -696,7 +682,7 @@ export default function MembersReport() {
                 {(membersData?.members ?? []).length === 0 ? (
                   <tr>
                     <td colSpan={3} className="py-6 text-center text-slate-500">
-                      No matching members found.
+                      No members found.
                     </td>
                   </tr>
                 ) : (
@@ -708,7 +694,7 @@ export default function MembersReport() {
                       <td className="py-2.5 pr-4 font-medium">
                         {m.name || "—"}
                       </td>
-                      <td className="py-2.5 px-4 text-slate-700">{m.email}</td>
+                      <td className="py-2.5 px-4">{m.email}</td>
                       <td className="py-2.5 pl-4 text-xs text-slate-600">
                         {formatDateTime(m.created_at)}
                       </td>
@@ -749,12 +735,12 @@ export default function MembersReport() {
                       key={`${v.id ?? v.visit_date}__${idx}`}
                       className="hover:bg-slate-50"
                     >
-                      <td className="py-2.5 pr-4 font-mono text-xs text-slate-800">
+                      <td className="py-2.5 pr-4 font-mono text-xs">
                         {v.page_url || "/"}
                       </td>
                       <td className="py-2.5 px-4">
                         {v.visitor_type === "member" ? (
-                          <span className="inline-flex items-center gap-1.5 rounded-full bg-teal-50 px-2.5 py-0.5 text-xs font-medium text-teal-800">
+                          <span className="rounded-full bg-blue-50 px-2.5 py-0.5 text-xs font-medium text-blue-800">
                             Member:{" "}
                             {v.member_name ||
                               v.member_email ||
@@ -777,6 +763,17 @@ export default function MembersReport() {
           </div>
         </div>
       )}
+    </div>
+  );
+}
+
+function Stat({ label, value }: { label: string; value: number | string }) {
+  return (
+    <div className="rounded-lg border border-slate-200 p-3 text-center">
+      <div className="text-xs uppercase tracking-wide text-slate-500">
+        {label}
+      </div>
+      <div className="mt-1 text-xl font-semibold text-blue-900">{value}</div>
     </div>
   );
 }
