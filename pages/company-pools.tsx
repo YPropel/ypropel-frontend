@@ -362,6 +362,13 @@ export default function CompanyPoolsPage() {
     return counts;
   }, [candidates, pillars]);
 
+  // Show only pillars that have saved candidates (plus currently selected tab if navigated directly)
+  const populatedPillars = useMemo(() => {
+    return pillars.filter(
+      (p) => (countsByPillar[p.slug] || 0) > 0 || selectedPillar === p.slug
+    );
+  }, [pillars, countsByPillar, selectedPillar]);
+
   const activePoolCount =
     selectedPillar === "all"
       ? countsByPillar.all || 0
@@ -591,7 +598,7 @@ export default function CompanyPoolsPage() {
                   href={browseMoreHref}
                   className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700 transition"
                 >
-                  + Browse More Candidates
+                  + Build Pipelines &amp; Browse Candidates
                 </Link>
               )}
 
@@ -736,7 +743,7 @@ export default function CompanyPoolsPage() {
                 </div>
               </button>
 
-              {pillars.map((p) => {
+              {populatedPillars.map((p) => {
                 const pCount = countsByPillar[p.slug] || 0;
                 return (
                   <button
@@ -806,7 +813,7 @@ export default function CompanyPoolsPage() {
                   href={browseMoreHref}
                   className="inline-flex items-center rounded-lg bg-emerald-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700"
                 >
-                  Browse Talent Pipelines →
+                  + Build Pipelines &amp; Browse Candidates →
                 </Link>
               </div>
             </div>
