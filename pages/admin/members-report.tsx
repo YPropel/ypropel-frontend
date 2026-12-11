@@ -63,6 +63,7 @@ interface MembersReportResponse {
 
 interface VisitorsReportResponse {
   range?: { from: string; to: string; mode: string };
+  botsExcluded?: boolean;
   visitorsFromMembers: number;
   visitorsFromGuests: number;
   uniqueMemberVisits: number;
@@ -137,6 +138,7 @@ export default function MembersReport() {
   const [from, setFrom] = useState<string>(() => toLocalDateStr());
   const [to, setTo] = useState<string>(() => toLocalDateStr());
   const [search, setSearch] = useState<string>("");
+  const [excludeBots, setExcludeBots] = useState<boolean>(true);
   const [memberScope, setMemberScope] = useState<"all" | "range">("all");
   const [activeTab, setActiveTab] = useState<
     "daily" | "guestUrls" | "allPages" | "members" | "recentVisits"
@@ -178,6 +180,7 @@ export default function MembersReport() {
       to: safeTo,
       tzOffset: String(tzOffset),
       topLimit: "100",
+      includeBots: String(!excludeBots),
     });
 
     try {
@@ -212,7 +215,7 @@ export default function MembersReport() {
     } finally {
       setLoading(false);
     }
-  }, [from, to, search, memberScope, tzOffset]);
+  }, [from, to, search, excludeBots, memberScope, tzOffset]);
 
   useEffect(() => {
     loadAll();
@@ -296,7 +299,7 @@ export default function MembersReport() {
           <p className="mt-1 text-sm text-slate-600">
             Showing data for <b>{from}</b> → <b>{to}</b>{" "}
             <span className="text-xs text-slate-400">
-              (admin activity excluded)
+              (admin activity excluded{excludeBots ? " · bots excluded" : " · bots included"})
             </span>
           </p>
         </div>
@@ -333,8 +336,8 @@ export default function MembersReport() {
         </div>
       </div>
 
-      {/* Filters */}
-      <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm">
+      {/* Filters & Bots Excluded Toggle */}
+      <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm space-y-3">
         <div className="grid sm:grid-cols-4 gap-3 items-end">
           <div>
             <label className="block text-xs font-medium text-slate-600 mb-1">
@@ -383,7 +386,27 @@ export default function MembersReport() {
             </button>
           </div>
         </div>
-        {err && <p className="text-sm text-red-600 mt-3">{err}</p>}
+
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-slate-100">
+          <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer select-none">
+            <input
+              type="checkbox"
+              checked={excludeBots}
+              onChange={(e) => setExcludeBots(e.target.checked)}
+              className="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+            />
+            <span>Bots Excluded (filter known crawlers, scrapers &amp; /api/* paths)</span>
+          </label>
+
+          <span className="text-[11px] text-slate-500">
+            Status:{" "}
+            <b className={excludeBots ? "text-emerald-700" : "text-amber-700"}>
+              {excludeBots ? "Clean human traffic only" : "Showing all raw traffic (including bots)"}
+            </b>
+          </span>
+        </div>
+
+        {err && <p className="text-sm text-red-600">{err}</p>}
       </div>
 
       {/* Selected Period Totals (Pillars with small-font Unique breakdown) */}
