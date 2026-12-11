@@ -271,6 +271,20 @@ export default function MembersReport() {
 
   const todayMax = toLocalDateStr();
 
+  const totalVisits =
+    visitorsData?.summary?.totalVisits ??
+    (visitorsData
+      ? (visitorsData.visitorsFromMembers ?? 0) +
+        (visitorsData.visitorsFromGuests ?? 0)
+      : null);
+
+  const totalUniqueVisitors =
+    visitorsData?.summary?.uniqueVisitors ??
+    (visitorsData
+      ? (visitorsData.uniqueMemberVisits ?? 0) +
+        (visitorsData.uniqueGuestVisits ?? 0)
+      : null);
+
   return (
     <div className="max-w-6xl mx-auto p-6 space-y-6 text-slate-900">
       {/* Header & Quick Presets */}
@@ -280,7 +294,10 @@ export default function MembersReport() {
             Members &amp; Visitors Report
           </h1>
           <p className="mt-1 text-sm text-slate-600">
-            Showing data for <b>{from}</b> → <b>{to}</b>
+            Showing data for <b>{from}</b> → <b>{to}</b>{" "}
+            <span className="text-xs text-slate-400">
+              (admin activity excluded)
+            </span>
           </p>
         </div>
 
@@ -369,12 +386,12 @@ export default function MembersReport() {
         {err && <p className="text-sm text-red-600 mt-3">{err}</p>}
       </div>
 
-      {/* Selected Period Totals */}
+      {/* Selected Period Totals (Pillars with small-font Unique breakdown) */}
       <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm">
         <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
           <h2 className="text-xl font-semibold">Selected Period Totals</h2>
           <span className="text-xs text-slate-500">
-            All-Time Total Members:{" "}
+            All-Time Members:{" "}
             <b className="text-slate-800">{membersData?.totalMembers ?? "N/A"}</b>
             {membersData?.summary && (
               <>
@@ -386,26 +403,28 @@ export default function MembersReport() {
           </span>
         </div>
 
-        <div className="grid sm:grid-cols-5 gap-3">
+        <div className="grid sm:grid-cols-4 gap-3">
           <Stat
-            label="New Members Signed Up"
-            value={membersData?.newMembersCount ?? "N/A"}
+            label="Total Visits"
+            value={totalVisits ?? "N/A"}
+            subtext={`Unique visits: ${totalUniqueVisitors ?? 0} (${
+              visitorsData?.uniqueGuestVisits ?? 0
+            } guests · ${visitorsData?.uniqueMemberVisits ?? 0} members)`}
+          />
+          <Stat
+            label="Visits — Guests"
+            value={visitorsData?.visitorsFromGuests ?? "N/A"}
+            subtext={`Unique guest IPs: ${visitorsData?.uniqueGuestVisits ?? 0}`}
           />
           <Stat
             label="Visits — Members"
             value={visitorsData?.visitorsFromMembers ?? "N/A"}
+            subtext={`Unique members: ${visitorsData?.uniqueMemberVisits ?? 0}`}
           />
           <Stat
-            label="Visits — Guests (non-members)"
-            value={visitorsData?.visitorsFromGuests ?? "N/A"}
-          />
-          <Stat
-            label="Unique Member Visits"
-            value={visitorsData?.uniqueMemberVisits ?? "N/A"}
-          />
-          <Stat
-            label="Unique Guest Visits"
-            value={visitorsData?.uniqueGuestVisits ?? "N/A"}
+            label="New Members Signed Up"
+            value={membersData?.newMembersCount ?? "N/A"}
+            subtext={`All-time members: ${membersData?.totalMembers ?? 0}`}
           />
         </div>
       </div>
@@ -631,7 +650,7 @@ export default function MembersReport() {
               </h2>
               <p className="mt-0.5 text-xs text-slate-500">
                 {memberScope === "all"
-                  ? "Showing all members (newest first)"
+                  ? "Showing all non-admin members (newest first)"
                   : `Showing members who joined ${from} → ${to}`}
               </p>
             </div>
@@ -767,13 +786,26 @@ export default function MembersReport() {
   );
 }
 
-function Stat({ label, value }: { label: string; value: number | string }) {
+function Stat({
+  label,
+  value,
+  subtext,
+}: {
+  label: string;
+  value: number | string;
+  subtext?: string;
+}) {
   return (
-    <div className="rounded-lg border border-slate-200 p-3 text-center">
+    <div className="rounded-lg border border-slate-200 bg-slate-50/40 p-3.5 text-center">
       <div className="text-xs uppercase tracking-wide text-slate-500">
         {label}
       </div>
-      <div className="mt-1 text-xl font-semibold text-blue-900">{value}</div>
+      <div className="mt-1 text-2xl font-bold text-blue-900">{value}</div>
+      {subtext && (
+        <div className="mt-1 text-[11px] leading-tight text-slate-500">
+          {subtext}
+        </div>
+      )}
     </div>
   );
 }
