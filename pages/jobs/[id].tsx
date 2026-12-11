@@ -5,6 +5,7 @@ import { useRouter } from "next/router";
 import Link from "next/link";
 import Head from "next/head";
 import { apiFetch } from "../../apiClient";
+import { EasyApplyModal } from "../../components/EasyApplyModal";
 
 type Job = {
   id: number;
@@ -15,7 +16,7 @@ type Job = {
   posted_at: string;
   description?: string;
   requirements?: string;
-  apply_url?: string;
+  apply_url?: string | null;
   country?: string;
   state?: string;
   city?: string;
@@ -40,6 +41,9 @@ export default function JobDetailsPage() {
   const [job, setJob] = useState<Job | null>(null);
   const [loading, setLoading] = useState(true);
   const [isGuest, setIsGuest] = useState(false);
+  const [easyApplyJob, setEasyApplyJob] = useState<Job | null>(null);
+  const [appliedJobIds, setAppliedJobIds] = useState<number[]>([]);
+  const [appliedBanner, setAppliedBanner] = useState(false);
 
   const saveReturnTarget = (target: string) => {
     if (typeof window === "undefined") return;
@@ -112,6 +116,9 @@ export default function JobDetailsPage() {
     );
 
   const jobReturnPath = `/jobs/${job.id}`;
+  const hasExternalApplyUrl =
+    typeof job.apply_url === "string" && job.apply_url.trim().length > 0;
+  const isApplied = appliedJobIds.includes(job.id);
 
   return (
     <>
@@ -139,18 +146,25 @@ export default function JobDetailsPage() {
               {job.salary && <span>• {job.salary}</span>}
               {(job.city || job.state || job.country) && (
                 <span>
-                  - {[job.city, job.state, job.country].filter(Boolean).join(", ")}
+- {[job.city, job.state, job.country].filter(Boolean).join(", ")}
                 </span>
               )}
               {job.category && <span>• {job.category}</span>}
               {job.posted_at && (
                 <span className="text-gray-500 text-sm">
-                  - Posted {new Date(job.posted_at).toLocaleDateString()}
+- Posted {new Date(job.posted_at).toLocaleDateString()}
                 </span>
               )}
             </div>
 
-            <div className="mt-6 flex flex-wrap gap-3">
+            {appliedBanner && (
+              <div className="mt-4 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-sm font-medium text-emerald-900">
+                Application submitted! Your resume and note have been sent to{" "}
+                {job.company || "the hiring team"} on YPropel.
+              </div>
+            )}
+
+            <div className="mt-6 flex flex-wrap items-center gap-3">
               {isGuest ? (
                 <Link
                   href={`/main?next=${jobReturnPath}&redirect=${jobReturnPath}`}
@@ -159,22 +173,36 @@ export default function JobDetailsPage() {
                 >
                   Sign Up Free to Apply
                 </Link>
-              ) : job.apply_url ? (
-                <a
-                  href={job.apply_url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold px-5 py-3"
-                >
-                  Apply Now
-                </a>
+              ) : isApplied ? (
+                <span className="inline-flex items-center rounded-lg bg-emerald-100 text-emerald-900 border border-emerald-300 font-semibold px-5 py-3">
+                  Applied ✓
+                </span>
+              ) : hasExternalApplyUrl ? (
+                <>
+                  <a
+                    href={job.apply_url!}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold px-5 py-3"
+                  >
+                    Apply Now
+                  </a>
+                  <button
+                    type="button"
+                    onClick={() => setEasyApplyJob(job)}
+                    className="inline-flex items-center rounded-lg border border-emerald-600 text-emerald-700 hover:bg-emerald-50 font-semibold px-5 py-3"
+                  >
+                    Easy Apply on YPropel
+                  </button>
+                </>
               ) : (
-                <Link
-                  href={`/apply?jobId=${job.id}`}
+                <button
+                  type="button"
+                  onClick={() => setEasyApplyJob(job)}
                   className="inline-flex items-center rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold px-5 py-3"
                 >
-                  Apply Now
-                </Link>
+                  Easy Apply
+                </button>
               )}
             </div>
           </header>
@@ -204,7 +232,7 @@ export default function JobDetailsPage() {
                     Create a free YPropel account to view full requirements &amp; apply
                   </h2>
                   <p className="text-sm text-gray-600 max-w-lg mx-auto">
-                    Join 7,600+ students and early-career professionals to unlock
+                    Join students and early-career professionals to unlock
                     direct application links, full role details, and employer
                     pipeline matching.
                   </p>
@@ -246,6 +274,24 @@ export default function JobDetailsPage() {
           </section>
         </div>
       </main>
+
+      {easyApplyJob && (
+        <EasyApplyModal
+          job={{
+            id: easyApplyJob.id,
+            title: easyApplyJob.title,
+            company: easyApplyJob.company,
+          }}
+          onClose={() => setEasyApplyJob(null)}
+          onApplied={(appliedId) => {
+            setAppliedJobIds((prev) =>
+              prev.includes(appliedId) ? prev : [...prev, appliedId]
+            );
+            setAppliedBanner(true);
+            setEasyApplyJob(null);
+          }}
+        />
+      )}
     </>
   );
 }
