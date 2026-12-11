@@ -143,6 +143,7 @@ export default function CompanyPoolsPage() {
   const [savingId, setSavingId] = useState<number | null>(null);
   const [savedBanner, setSavedBanner] = useState<string | null>(null);
   const [showUpgradeModal, setShowUpgradeModal] = useState(false);
+  const [upgradingPlan, setUpgradingPlan] = useState(false);
 
   const [viewingCandidate, setViewingCandidate] = useState<PooledCandidate | null>(
     null
@@ -298,6 +299,45 @@ export default function CompanyPoolsPage() {
     router.replace({ pathname: "/company-pools", query }, undefined, {
       shallow: true,
     });
+  };
+
+  const handleUpgradeToUnlimited = async () => {
+    const token =
+      typeof window !== "undefined" ? localStorage.getItem("token") : null;
+    if (!token) {
+      router.push("/main");
+      return;
+    }
+
+    setUpgradingPlan(true);
+    try {
+      const res = await apiFetch(
+        "/payment/create-subscription-checkout-session",
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({
+            companyId: company?.id ? Number(company.id) : undefined,
+          }),
+        }
+      );
+
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data?.url) {
+        alert(data?.error || "Could not start subscription checkout.");
+        return;
+      }
+
+      window.location.href = data.url;
+    } catch (err) {
+      console.error("Upgrade checkout error:", err);
+      alert("Network error starting subscription checkout.");
+    } finally {
+      setUpgradingPlan(false);
+    }
   };
 
   const pillarMap = useMemo(() => {
@@ -544,7 +584,7 @@ export default function CompanyPoolsPage() {
                   onClick={() => setShowUpgradeModal(true)}
                   className="rounded-lg bg-amber-600 px-4 py-2 text-sm font-semibold text-white hover:bg-amber-700 transition"
                 >
-                  Upgrade to Add More ($249/mo)
+                  Upgrade for Unlimited ($249/mo)
                 </button>
               ) : (
                 <Link
@@ -629,7 +669,7 @@ export default function CompanyPoolsPage() {
                     {activePoolCount} candidates in pool · Unlimited Plan
                   </span>
                 ) : (
-                  <div className="flex items-center gap-2.5">
+                  <div className="flex flex-wrap items-center gap-2.5">
                     <span
                       className={`inline-flex items-center rounded-full px-3.5 py-1.5 text-xs font-bold ${
                         isAtPoolLimit
@@ -637,14 +677,18 @@ export default function CompanyPoolsPage() {
                           : "bg-blue-50 text-blue-900 border border-blue-200"
                       }`}
                     >
-                      {activePoolCount} / {FREE_POOL_CANDIDATE_LIMIT} candidates
+                      Free Plan: {activePoolCount} /{" "}
+                      {FREE_POOL_CANDIDATE_LIMIT} candidates per pool
                     </span>
                     <button
                       type="button"
-                      onClick={() => setShowUpgradeModal(true)}
-                      className="text-xs font-semibold text-blue-700 hover:underline"
+                      disabled={upgradingPlan}
+                      onClick={handleUpgradeToUnlimited}
+                      className="rounded-lg bg-blue-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-950 disabled:opacity-60"
                     >
-                      Upgrade ($249/mo)
+                      {upgradingPlan
+                        ? "Redirecting..."
+                        : "Upgrade for Unlimited ($249/mo)"}
                     </button>
                   </div>
                 )}
@@ -655,19 +699,23 @@ export default function CompanyPoolsPage() {
               <div className="rounded-xl border border-amber-300 bg-amber-50 p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                 <div className="text-sm text-amber-950">
                   <strong>
-                    You&apos;ve reached {FREE_POOL_CANDIDATE_LIMIT} /{" "}
-                    {FREE_POOL_CANDIDATE_LIMIT} candidates
+                    Free Plan limit reached ({FREE_POOL_CANDIDATE_LIMIT} /{" "}
+                    {FREE_POOL_CANDIDATE_LIMIT} candidates per pool).
                   </strong>{" "}
-                  on your current plan. Upgrade to the{" "}
-                  <strong>Pipeline &amp; Recruiting Plan ($249/mo)</strong> to add
-                  unlimited candidates and run pipeline outreach.
+                  Upgrade to the{" "}
+                  <strong>Pipeline &amp; Recruiting Plan ($249/mo)</strong> to
+                  unlock <strong>unlimited candidates in pools</strong> and run
+                  pipeline outreach.
                 </div>
                 <button
                   type="button"
-                  onClick={() => setShowUpgradeModal(true)}
-                  className="shrink-0 rounded-lg bg-blue-900 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-950 transition"
+                  disabled={upgradingPlan}
+                  onClick={handleUpgradeToUnlimited}
+                  className="shrink-0 rounded-lg bg-blue-900 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-950 disabled:opacity-60 transition"
                 >
-                  Unlock Unlimited Candidates
+                  {upgradingPlan
+                    ? "Redirecting..."
+                    : "Upgrade for Unlimited ($249/mo)"}
                 </button>
               </div>
             )}
@@ -941,18 +989,20 @@ export default function CompanyPoolsPage() {
               onClick={(e) => e.stopPropagation()}
             >
               <span className="inline-block rounded-full bg-amber-100 px-3 py-1 text-xs font-bold text-amber-900">
-                {FREE_POOL_CANDIDATE_LIMIT} / {FREE_POOL_CANDIDATE_LIMIT} Pool Limit Reached
+                Free Plan Limit ({FREE_POOL_CANDIDATE_LIMIT} candidates per pool)
               </span>
               <h2 className="text-xl font-bold text-blue-900">
-                Unlock Unlimited Candidates in Your Talent Pools
+                Upgrade for Unlimited Candidates in Pools
               </h2>
               <p className="text-sm text-gray-600">
-                Free ($0) and Single Post ($75) accounts include up to{" "}
-                <strong>{FREE_POOL_CANDIDATE_LIMIT} candidates per pool</strong>.
-                Upgrade to the{" "}
-                <strong>Pipeline &amp; Recruiting Plan ($249/mo)</strong> to save
-                unlimited candidates, run pipeline outreach, and post unlimited
-                active jobs.
+                The Free plan includes up to{" "}
+                <strong>
+                  {FREE_POOL_CANDIDATE_LIMIT} candidates per pool
+                </strong>
+                . Upgrade to the{" "}
+                <strong>Pipeline &amp; Recruiting Plan ($249/mo)</strong> to unlock{" "}
+                <strong>unlimited candidates per pool</strong>, unlimited active
+                posts, and pipeline outreach.
               </p>
 
               <div className="flex justify-end gap-3 pt-2">
@@ -961,14 +1011,17 @@ export default function CompanyPoolsPage() {
                   onClick={() => setShowUpgradeModal(false)}
                   className="rounded-lg border border-gray-300 px-4 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50"
                 >
-                  Stay on Current Plan
+                  Stay on Free Plan
                 </button>
                 <button
                   type="button"
-                  onClick={() => router.push("/subscription")}
-                  className="rounded-lg bg-blue-900 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-950"
+                  disabled={upgradingPlan}
+                  onClick={handleUpgradeToUnlimited}
+                  className="rounded-lg bg-blue-900 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-950 disabled:opacity-60"
                 >
-                  Upgrade to $249/mo
+                  {upgradingPlan
+                    ? "Redirecting..."
+                    : "Upgrade for Unlimited ($249/mo)"}
                 </button>
               </div>
             </div>
