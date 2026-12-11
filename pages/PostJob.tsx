@@ -351,7 +351,6 @@ const PostJob = () => {
       !country ||
       !state ||
       !city ||
-      !applyUrl ||
       !jobType ||
       !planType
     ) {
@@ -375,7 +374,7 @@ const PostJob = () => {
       category,
       location,
       requirements,
-      applyUrl,
+      applyUrl: applyUrl.trim(),
       salary,
       jobType,
       country,
@@ -658,13 +657,18 @@ const PostJob = () => {
         </div>
 
         <div>
-          <label className="block">Apply URL</label>
+          <label className="block">
+            Apply URL{" "}
+            <span className="text-xs text-gray-500">
+              (Optional — leave blank to enable Easy Apply on YPropel)
+            </span>
+          </label>
           <input
             type="url"
+            placeholder="https://... (optional)"
             className="w-full p-2 border border-gray-300"
             value={applyUrl}
             onChange={(e) => setApplyUrl(e.target.value)}
-            required
           />
         </div>
 
@@ -739,9 +743,13 @@ const PostJob = () => {
                 <p><strong>Requirements:</strong> {job.requirements}</p>
                 <p>
                   <strong>Apply URL:</strong>{" "}
-                  <a href={job.apply_url} target="_blank" rel="noopener noreferrer">
-                    {job.apply_url}
-                  </a>
+                  {job.apply_url ? (
+                    <a href={job.apply_url} target="_blank" rel="noopener noreferrer">
+                      {job.apply_url}
+                    </a>
+                  ) : (
+                    <span>None (YPropel Easy Apply)</span>
+                  )}
                 </p>
                 <p>
                   <strong>Expiration Date:</strong>{" "}
