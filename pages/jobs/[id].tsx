@@ -283,7 +283,7 @@ export default function JobDetailsPage() {
             company: easyApplyJob.company,
             category: easyApplyJob.category,
           }}
-          editProfilePath="/Profile"
+          editProfilePath="/profile"
           onClose={() => setEasyApplyJob(null)}
           onApplied={(appliedId) => {
             setAppliedJobIds((prev) =>
