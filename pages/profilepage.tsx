@@ -10,9 +10,9 @@ type Member = {
   title?: string;
   university?: string;
   graduation_year?: number | null;
-  major?: string;
-  major_id?: number | null;
-  major_other?: string | null;
+  major?: string; // legacy fallback, not used for new input
+  major_id?: number | null; // new field
+  major_other?: string | null; // new field
   experience_level?: string;
   skills?: string;
   company?: string;
@@ -30,13 +30,9 @@ type Member = {
   target_role_other?: string | null;
 };
 
-type PipelinePillar = {
-  slug: string;
-  label: string;
-  short_label?: string | null;
-  description?: string | null;
-  keywords?: string[];
-  sort_order?: number;
+type JobCategory = {
+  id: number;
+  name: string;
 };
 
 type StandardMajor = {
@@ -79,7 +75,6 @@ function SavedSelectionPills({
     </div>
   );
 }
-
 function EditMemberForm({
   memberId,
   onUpdateSuccess,
@@ -99,8 +94,8 @@ function EditMemberForm({
   const [openToOpportunities, setOpenToOpportunities] = useState<boolean>(true);
   const [pipelineOptIn, setPipelineOptIn] = useState<boolean>(true);
 
-  // Active pipeline pillars from /pipeline-pillars + member-selected target roles
-  const [pipelinePillars, setPipelinePillars] = useState<PipelinePillar[]>([]);
+  // Job categories from your shared job category list + member selections
+  const [jobCategories, setJobCategories] = useState<JobCategory[]>([]);
   const [selectedRoles, setSelectedRoles] = useState<string[]>([]);
   const [showOtherRole, setShowOtherRole] = useState<boolean>(false);
   const [otherRoleText, setOtherRoleText] = useState<string>("");
@@ -138,21 +133,21 @@ function EditMemberForm({
       .catch(console.error);
   }, []);
 
-  // Fetch active pipeline pillars from database
+  // Fetch job categories list used for jobs / company pipelines
   useEffect(() => {
     const token = localStorage.getItem("token");
-    apiFetch("/pipeline-pillars", {
+    apiFetch("/job-categories", {
       headers: token ? { Authorization: `Bearer ${token}` } : {},
     })
       .then((res) => {
-        if (!res.ok) throw new Error("Failed to fetch pipeline pillars");
+        if (!res.ok) throw new Error("Failed to fetch job categories");
         return res.json();
       })
-      .then((data) => setPipelinePillars(Array.isArray(data) ? data : []))
-      .catch((err) => console.error("Pipeline pillars fetch error:", err));
+      .then((data) => setJobCategories(Array.isArray(data) ? data : []))
+      .catch((err) => console.error("Job category fetch error:", err));
   }, []);
 
-  // Fetch standard majors list
+  // Fetch standard majors list (handles both raw array and wrapped object responses)
   useEffect(() => {
     const token = localStorage.getItem("token");
     apiFetch("/standard_majors", {
@@ -607,13 +602,14 @@ function EditMemberForm({
           </div>
         </div>
 
-        {/* Target Pipeline Roles Multi-Select (sourced from /pipeline-pillars) */}
+        {/* Job Categories / Pipeline Roles Multi-Select (from shared job categories list) */}
         <div className="mb-4">
           <label className="block mb-1 font-semibold">
-            Target Roles in Active Company Pipelines:
+            Job Categories for Pipeline Matching &amp; Alerts:
           </label>
           <p className="text-xs text-gray-600 mb-2">
-            Choose one or more pipeline tracks you want employers to discover you in.
+            Pick one or more categories from YPropel&apos;s job list so we can alert you and match
+            you into active company pipelines.
           </p>
 
           <select
@@ -621,12 +617,12 @@ function EditMemberForm({
             onChange={handleRoleSelect}
             className="w-full p-2 border rounded"
           >
-            <option value="">-- Select Pipeline Track to Add --</option>
-            {pipelinePillars
-              .filter((pillar) => !selectedRoles.includes(pillar.label))
-              .map((pillar) => (
-                <option key={pillar.slug} value={pillar.label}>
-                  {pillar.label}
+            <option value="">-- Select Job Category to Add --</option>
+            {jobCategories
+              .filter((cat) => !selectedRoles.includes(cat.name))
+              .map((cat) => (
+                <option key={cat.id} value={cat.name}>
+                  {cat.name}
                 </option>
               ))}
             <option value="other">Other (Specify)</option>
@@ -657,7 +653,7 @@ function EditMemberForm({
             <div className="mt-2">
               <input
                 type="text"
-                placeholder="Enter another role or track..."
+                placeholder="Enter another role or category..."
                 value={otherRoleText}
                 onChange={(e) => {
                   setOtherRoleText(e.target.value);

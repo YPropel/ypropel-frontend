@@ -146,13 +146,13 @@ export default function JobDetailsPage() {
               {job.salary && <span>• {job.salary}</span>}
               {(job.city || job.state || job.country) && (
                 <span>
-- {[job.city, job.state, job.country].filter(Boolean).join(", ")}
+                  - {[job.city, job.state, job.country].filter(Boolean).join(", ")}
                 </span>
               )}
               {job.category && <span>• {job.category}</span>}
               {job.posted_at && (
                 <span className="text-gray-500 text-sm">
-- Posted {new Date(job.posted_at).toLocaleDateString()}
+                  - Posted {new Date(job.posted_at).toLocaleDateString()}
                 </span>
               )}
             </div>
@@ -281,14 +281,15 @@ export default function JobDetailsPage() {
             id: easyApplyJob.id,
             title: easyApplyJob.title,
             company: easyApplyJob.company,
+            category: easyApplyJob.category,
           }}
+          editProfilePath="/Profile"
           onClose={() => setEasyApplyJob(null)}
           onApplied={(appliedId) => {
             setAppliedJobIds((prev) =>
               prev.includes(appliedId) ? prev : [...prev, appliedId]
             );
             setAppliedBanner(true);
-            setEasyApplyJob(null);
           }}
         />
       )}

@@ -1,4 +1,5 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
+import { useRouter } from "next/router";
 import AuthGuard from "../components/AuthGuard";
 import { apiFetch } from "../apiClient";
 
@@ -61,6 +62,10 @@ function EditMemberForm({
   onUpdateSuccess: (updatedMember: Member) => void;
   onDeleteSuccess: () => void;
 }) {
+  const router = useRouter();
+  const targetRolesSectionRef = useRef<HTMLDivElement | null>(null);
+  const isPipelineOnboarding = router.query?.onboarding === "pipeline";
+
   const [member, setMember] = useState<Member | null>(null);
   const [photoFile, setPhotoFile] = useState<File | null>(null);
   const [loading, setLoading] = useState(false);
@@ -98,6 +103,18 @@ function EditMemberForm({
     { id: number; level_name: string }[]
   >([]);
   const [editableExperienceLevel, setEditableExperienceLevel] = useState<string>("");
+
+  // Auto-scroll to Target Roles when arriving from Easy Apply pipeline onboarding
+  useEffect(() => {
+    if (!isPipelineOnboarding || !member) return;
+    const timer = setTimeout(() => {
+      targetRolesSectionRef.current?.scrollIntoView({
+        behavior: "smooth",
+        block: "center",
+      });
+    }, 150);
+    return () => clearTimeout(timer);
+  }, [isPipelineOnboarding, member]);
 
   // Fetch standard experience levels for dropdown
   useEffect(() => {
@@ -363,14 +380,21 @@ function EditMemberForm({
       return;
     }
 
-    if (!selectedRoles.includes(val)) {
-      const updated = [...selectedRoles, val];
-      setSelectedRoles(updated);
-      setMember((prev) => (prev ? { ...prev, target_roles: updated } : prev));
+    if (selectedRoles.includes(val)) return;
+
+    if (selectedRoles.length >= 3) {
+      setError("You can select up to 3 target roles. Remove one first to add another.");
+      return;
     }
+
+    setError("");
+    const updated = [...selectedRoles, val];
+    setSelectedRoles(updated);
+    setMember((prev) => (prev ? { ...prev, target_roles: updated } : prev));
   }
 
   function handleRemoveRole(roleName: string) {
+    setError("");
     const updated = selectedRoles.filter((r) => r !== roleName);
     setSelectedRoles(updated);
     setMember((prev) => (prev ? { ...prev, target_roles: updated } : prev));
@@ -473,12 +497,25 @@ function EditMemberForm({
     }
   }
 
-  if (error) return <p className="text-red-600">{error}</p>;
+  if (error && !member) return <p className="text-red-600">{error}</p>;
   if (!member) return <p>Loading member info...</p>;
 
   return (
     <>
       <form onSubmit={handleSubmit} className="max-w-md mx-auto p-4 border rounded mt-10">
+        {isPipelineOnboarding && (
+          <div className="mb-5 p-4 rounded-md bg-emerald-50 border-2 border-emerald-400">
+            <p className="text-sm font-bold text-emerald-950">
+              Complete Your Pipeline Profile (Select Up to 3 Target Roles)
+            </p>
+            <p className="text-xs text-emerald-900 mt-1">
+              Your application is submitted! Confirm your target roles below so hiring teams can
+              match you automatically to open Accounting &amp; Finance and partner pipelines, then
+              click <strong>Save Changes</strong>.
+            </p>
+          </div>
+        )}
+
         {/* Title: Why keeping your profile filled & updated matters for active company pipelines */}
         <div className="mb-6 p-4 rounded-md bg-blue-50 border border-blue-200">
           <h2 className="text-lg font-semibold text-gray-900">
@@ -561,30 +598,37 @@ function EditMemberForm({
         </div>
 
         {/* Target Pipeline Roles Multi-Select (sourced from /pipeline-pillars) */}
-<div className="mb-4">
-  <label className="block mb-1 font-semibold">
-    Target Roles for Employer Matching
-  </label>
-  <p className="text-xs text-gray-600 mb-2">
-    Choose one or more roles or career areas you&apos;re interested in so partner employers can
-    match you to open pipelines.
-  </p>
+        <div
+          ref={targetRolesSectionRef}
+          className={`mb-4 rounded-md transition ${
+            isPipelineOnboarding
+              ? "p-3.5 bg-amber-50/70 border-2 border-amber-400 ring-2 ring-amber-200"
+              : ""
+          }`}
+        >
+          <label className="block mb-1 font-semibold">
+            Target Roles for Employer Matching ({selectedRoles.length}/3 selected)
+          </label>
+          <p className="text-xs text-gray-600 mb-2">
+            Choose up to 3 roles or career areas you&apos;re interested in so partner employers can
+            match you to open pipelines.
+          </p>
 
-  <select
-    value=""
-    onChange={handleRoleSelect}
-    className="w-full p-2 border rounded"
-  >
-    <option value="">-- Select a Target Role --</option>
-    {pipelinePillars
-      .filter((pillar) => !selectedRoles.includes(pillar.label))
-      .map((pillar) => (
-        <option key={pillar.slug} value={pillar.label}>
-          {pillar.label}
-        </option>
-      ))}
-    <option value="other">Other (Specify)</option>
-  </select>
+          <select
+            value=""
+            onChange={handleRoleSelect}
+            className="w-full p-2 border rounded bg-white"
+          >
+            <option value="">-- Select a Target Role --</option>
+            {pipelinePillars
+              .filter((pillar) => !selectedRoles.includes(pillar.label))
+              .map((pillar) => (
+                <option key={pillar.slug} value={pillar.label}>
+                  {pillar.label}
+                </option>
+              ))}
+            <option value="other">Other (Specify)</option>
+          </select>
 
           {selectedRoles.length > 0 && (
             <div className="flex flex-wrap gap-2 mt-2">
@@ -619,7 +663,7 @@ function EditMemberForm({
                     prev ? { ...prev, target_role_other: e.target.value } : prev
                   );
                 }}
-                className="w-full p-2 border rounded text-sm"
+                className="w-full p-2 border rounded text-sm bg-white"
               />
             </div>
           )}
