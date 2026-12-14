@@ -280,14 +280,21 @@ function extractCityStateFallback(
   return { city, state };
 }
 
-function resolveBestCategory(
+function resolveBestCategories(
   availableCategories: Category[],
   extractedCategory: string,
+  extractedCategories: unknown,
   sourceUrl: string,
   title: string,
   description: string
-): string {
-  if (!availableCategories.length) return extractedCategory || "";
+): string[] {
+  const matched: string[] = [];
+  const addMatch = (name: string | null | undefined) => {
+    const trimmed = String(name || "").trim();
+    if (trimmed && !matched.includes(trimmed)) {
+      matched.push(trimmed);
+    }
+  };
 
   const findMatchingDbCategory = (candidate: string): string | null => {
     const clean = candidate.trim().toLowerCase();
@@ -311,8 +318,25 @@ function resolveBestCategory(
     return null;
   };
 
-  const directMatch = findMatchingDbCategory(extractedCategory || "");
-  if (directMatch) return directMatch;
+  const rawExtractedList: string[] = [];
+  if (Array.isArray(extractedCategories)) {
+    for (const item of extractedCategories) {
+      if (typeof item === "string" && item.trim()) rawExtractedList.push(item.trim());
+    }
+  } else if (typeof extractedCategories === "string" && extractedCategories.trim()) {
+    for (const part of extractedCategories.split(",")) {
+      if (part.trim()) rawExtractedList.push(part.trim());
+    }
+  }
+  if (extractedCategory && extractedCategory.trim()) {
+    for (const part of extractedCategory.split(",")) {
+      if (part.trim()) rawExtractedList.push(part.trim());
+    }
+  }
+
+  for (const rawCat of rawExtractedList) {
+    addMatch(findMatchingDbCategory(rawCat) || (availableCategories.length ? null : rawCat));
+  }
 
   let urlText = "";
   try {
@@ -326,20 +350,18 @@ function resolveBestCategory(
 
   for (const group of CATEGORY_KEYWORD_GROUPS) {
     if (group.keywords.some((kw) => urlText.includes(kw.replace(/-/g, " ")))) {
-      const matched = findMatchingDbCategory(group.target);
-      if (matched) return matched;
+      addMatch(findMatchingDbCategory(group.target));
     }
   }
 
   const textSignal = `${title || ""} ${(description || "").slice(0, 800)}`.toLowerCase();
   for (const group of CATEGORY_KEYWORD_GROUPS) {
     if (group.keywords.some((kw) => textSignal.includes(kw.replace(/-/g, " ")))) {
-      const matched = findMatchingDbCategory(group.target);
-      if (matched) return matched;
+      addMatch(findMatchingDbCategory(group.target));
     }
   }
 
-  return extractedCategory || "";
+  return matched;
 }
 
 export default function AdminImportJobFromUrl() {
@@ -362,6 +384,7 @@ export default function AdminImportJobFromUrl() {
     title: string;
     company: string;
     category: string;
+    categories: string[];
     job_type: JobTypeValue;
     location: string;
     country: string;
@@ -377,6 +400,7 @@ export default function AdminImportJobFromUrl() {
     title: "",
     company: "",
     category: "",
+    categories: [],
     job_type: "entry_level",
     location: "",
     country: "",
@@ -539,9 +563,10 @@ export default function AdminImportJobFromUrl() {
         data.salary || ""
       );
 
-      const matchedCategory = resolveBestCategory(
+      const matchedCategories = resolveBestCategories(
         categories,
         data.category || "",
+        data.categories,
         data.apply_url || trimmedUrl,
         data.title || "",
         data.description || ""
@@ -552,7 +577,8 @@ export default function AdminImportJobFromUrl() {
       setFormData({
         title: data.title || "",
         company: data.company || "",
-        category: matchedCategory,
+        category: matchedCategories[0] || "",
+        categories: matchedCategories,
         job_type: detectedJobType,
         location: data.location || "",
         country: resolvedCountry,
@@ -595,25 +621,62 @@ export default function AdminImportJobFromUrl() {
     }));
   }
 
+  function toggleCategory(catName: string) {
+    setFormData((prev) => {
+      const exists = prev.categories.includes(catName);
+      const nextCategories = exists
+        ? prev.categories.filter((c) => c !== catName)
+        : [...prev.categories, catName];
+      return {
+        ...prev,
+        categories: nextCategories,
+        category: nextCategories[0] || "",
+      };
+    });
+  }
+
+  function clearCategories() {
+    setFormData((prev) => ({
+      ...prev,
+      categories: [],
+      category: "",
+    }));
+  }
+
   async function handlePublish(e: React.FormEvent) {
     e.preventDefault();
     if (!token) return;
 
+    const selectedCategories =
+      formData.categories.length > 0
+        ? formData.categories
+        : formData.category
+        ? [formData.category]
+        : [];
+
     if (!formData.title.trim()) return alert("Title is required.");
     if (!formData.company.trim()) return alert("Company Name is required.");
-    if (!formData.category) return alert("Please select a Category.");
+    if (selectedCategories.length === 0) {
+      return alert("Please select at least one Category.");
+    }
     if (!formData.job_type) return alert("Job Type is required.");
     if (!formData.apply_url.trim()) return alert("Apply URL is required.");
 
     setSaving(true);
     try {
+      const payload = {
+        ...formData,
+        category: selectedCategories[0],
+        categories: selectedCategories,
+      };
+
       const res = await apiFetch("/admin/jobs", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
           Authorization: `Bearer ${token}`,
         },
-        body: JSON.stringify(formData),
+        body: JSON.stringify(payload),
       });
 
       const data = await res.json();
@@ -629,6 +692,7 @@ export default function AdminImportJobFromUrl() {
         title: "",
         company: "",
         category: "",
+        categories: [],
         job_type: "entry_level",
         location: "",
         country: "",
@@ -690,7 +754,7 @@ export default function AdminImportJobFromUrl() {
           </button>
         </div>
         <p className="text-xs text-gray-600">
-          Automatically matches Category from URL/role, detects Internship, Entry Level, or Hourly/Gig roles, and fills State &amp; City.
+          Automatically matches Categories from URL/role, detects Internship, Entry Level, or Hourly/Gig roles, and fills State &amp; City.
         </p>
       </form>
 
@@ -700,7 +764,7 @@ export default function AdminImportJobFromUrl() {
           <h2 className="text-lg font-semibold">Step 2: Review &amp; Publish Job</h2>
           {hasImported && (
             <span className="text-xs bg-green-100 text-green-800 px-2.5 py-1 rounded font-medium">
-              Fields auto-filled — confirm Category before saving
+              Fields auto-filled — confirm Categories before saving
             </span>
           )}
         </div>
@@ -738,26 +802,67 @@ export default function AdminImportJobFromUrl() {
             />
           </div>
 
-          {/* Category */}
+          {/* Categories (Multi-select) */}
           <div>
-            <label htmlFor="category" className="block font-semibold mb-1">
-              Category <span className="text-red-600">*</span>
-            </label>
-            <select
-              id="category"
-              name="category"
-              required
-              value={formData.category}
-              onChange={handleChange}
-              className="w-full border rounded px-3 py-2"
-            >
-              <option value="">Select Category *</option>
-              {categories.map((cat) => (
-                <option key={cat.id} value={cat.name}>
-                  {cat.name}
-                </option>
-              ))}
-            </select>
+            <div className="flex items-center justify-between mb-1">
+              <span className="block font-semibold">
+                Categories <span className="text-red-600">*</span>
+              </span>
+              {formData.categories.length > 0 && (
+                <button
+                  type="button"
+                  onClick={clearCategories}
+                  className="text-xs text-blue-600 hover:underline"
+                >
+                  Clear ({formData.categories.length})
+                </button>
+              )}
+            </div>
+
+            <div className="max-h-40 overflow-y-auto border rounded p-2.5 bg-white space-y-1.5">
+              {categories.length === 0 ? (
+                <p className="text-xs text-gray-500">Loading categories...</p>
+              ) : (
+                categories.map((cat) => {
+                  const checked = formData.categories.includes(cat.name);
+                  return (
+                    <label
+                      key={cat.id}
+                      className="flex items-center gap-2 text-sm text-gray-800 cursor-pointer"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={() => toggleCategory(cat.name)}
+                        className="h-4 w-4"
+                      />
+                      <span>{cat.name}</span>
+                    </label>
+                  );
+                })
+              )}
+            </div>
+
+            {formData.categories.length > 0 && (
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {formData.categories.map((catName) => (
+                  <span
+                    key={catName}
+                    className="inline-flex items-center gap-1 rounded bg-blue-50 border border-blue-200 px-2 py-0.5 text-xs font-medium text-blue-900"
+                  >
+                    {catName}
+                    <button
+                      type="button"
+                      onClick={() => toggleCategory(catName)}
+                      aria-label={`Remove ${catName}`}
+                      className="text-blue-700 hover:text-blue-950 font-bold"
+                    >
+                      &times;
+                    </button>
+                  </span>
+                ))}
+              </div>
+            )}
           </div>
 
           {/* Job Type */}
