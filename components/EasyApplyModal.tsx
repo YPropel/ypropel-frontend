@@ -215,7 +215,7 @@ export const EasyApplyModal: React.FC<EasyApplyModalProps> = ({
                 onClick={handleGoToProfileOnboarding}
                 className="w-full rounded-lg bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700"
               >
-                Unlock More Roles at {employerLabel} →
+                Select Target Roles for More {employerLabel} Openings →
               </button>
               <button
                 type="button"
