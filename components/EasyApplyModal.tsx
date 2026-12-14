@@ -39,10 +39,14 @@ export const EasyApplyModal: React.FC<EasyApplyModalProps> = ({
   const [submitted, setSubmitted] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const pipelineLabel =
-    job.category?.trim() || "Accounting & Finance";
-  const employerLabel =
-    job.company?.trim() || "Elior North America";
+  const jobCategory = job.category?.trim() || "";
+  const pipelineName = jobCategory
+    ? `${jobCategory} Candidate Pipeline`
+    : "Employer Talent Pipeline";
+  const similarRolesText = jobCategory
+    ? `similar ${jobCategory} roles`
+    : "similar roles";
+  const employerLabel = job.company?.trim() || "this employer";
 
   useEffect(() => {
     let active = true;
@@ -149,7 +153,7 @@ export const EasyApplyModal: React.FC<EasyApplyModalProps> = ({
           resumeUrl: resumeUrlToUse,
           note: note.trim(),
           optInPipeline,
-          pipelineRole: pipelineLabel,
+          pipelineRole: jobCategory || null,
         }),
       });
 
@@ -196,13 +200,14 @@ export const EasyApplyModal: React.FC<EasyApplyModalProps> = ({
               ✓
             </div>
             <h2 className="text-xl font-bold text-blue-900">
-              Application Submitted! Unlock Priority Pipeline Matching
+              Application Sent! Boost Your Visibility with {employerLabel}
             </h2>
             <p className="text-sm text-gray-600 leading-relaxed">
-              You&apos;re entered for{" "}
+              You&apos;re in the running for{" "}
               <span className="font-semibold text-gray-900">{job.title}</span>.
-              Select up to 3 target roles on your profile so hiring teams can
-              match you automatically to open {pipelineLabel} pipelines.
+              Pick up to 3 target roles on your profile so {employerLabel}&apos;s
+              hiring team can match you to this role and more open positions
+              across their teams.
             </p>
             <div className="flex flex-col gap-2.5 pt-2">
               <button
@@ -210,7 +215,7 @@ export const EasyApplyModal: React.FC<EasyApplyModalProps> = ({
                 onClick={handleGoToProfileOnboarding}
                 className="w-full rounded-lg bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700"
               >
-                Complete Target Roles on My Profile →
+                Unlock More Roles at {employerLabel} →
               </button>
               <button
                 type="button"
@@ -323,10 +328,10 @@ export const EasyApplyModal: React.FC<EasyApplyModalProps> = ({
                   />
                   <span>
                     <strong className="text-blue-950">
-                      Also add me to the {pipelineLabel} Candidate Pipeline
+                      Also add me to the {pipelineName}
                     </strong>{" "}
-                    (get matched to similar {pipelineLabel} roles at{" "}
-                    {employerLabel} &amp; partner employers)
+                    (get matched to {similarRolesText} at {employerLabel} &amp;
+                    partner employers)
                   </span>
                 </label>
 
