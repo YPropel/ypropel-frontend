@@ -21,6 +21,7 @@ type Job = {
   state?: string;
   city?: string;
   category?: string;
+  categories?: string[];
 };
 
 function getPreviewDescription(text?: string, maxLength = 380) {
@@ -119,6 +120,12 @@ export default function JobDetailsPage() {
   const hasExternalApplyUrl =
     typeof job.apply_url === "string" && job.apply_url.trim().length > 0;
   const isApplied = appliedJobIds.includes(job.id);
+  const jobCategories =
+    Array.isArray(job.categories) && job.categories.length > 0
+      ? job.categories
+      : job.category
+      ? [job.category]
+      : [];
 
   return (
     <>
@@ -146,13 +153,15 @@ export default function JobDetailsPage() {
               {job.salary && <span>• {job.salary}</span>}
               {(job.city || job.state || job.country) && (
                 <span>
-                  - {[job.city, job.state, job.country].filter(Boolean).join(", ")}
+- {[job.city, job.state, job.country].filter(Boolean).join(", ")}
                 </span>
               )}
-              {job.category && <span>• {job.category}</span>}
+              {jobCategories.length > 0 && (
+                <span>• {jobCategories.join(", ")}</span>
+              )}
               {job.posted_at && (
                 <span className="text-gray-500 text-sm">
-                  - Posted {new Date(job.posted_at).toLocaleDateString()}
+- Posted {new Date(job.posted_at).toLocaleDateString()}
                 </span>
               )}
             </div>
@@ -281,7 +290,7 @@ export default function JobDetailsPage() {
             id: easyApplyJob.id,
             title: easyApplyJob.title,
             company: easyApplyJob.company,
-            category: easyApplyJob.category,
+            category: easyApplyJob.categories?.[0] || easyApplyJob.category,
           }}
           editProfilePath="/profile"
           onClose={() => setEasyApplyJob(null)}

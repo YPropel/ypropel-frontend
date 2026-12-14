@@ -18,6 +18,7 @@ type Job = {
   state?: string;
   city?: string;
   category?: string;
+  categories?: string[];
 };
 
 const JOB_TYPES = [
@@ -370,6 +371,12 @@ export default function JobsPage() {
             const jobReturnPath = `/jobs/${job.id}`;
             const hasExternalUrl = Boolean(job.apply_url && job.apply_url.trim());
             const isApplied = appliedJobIds.includes(job.id);
+            const jobCategories =
+              Array.isArray(job.categories) && job.categories.length > 0
+                ? job.categories
+                : job.category
+                ? [job.category]
+                : [];
 
             return (
               <li
@@ -404,6 +411,18 @@ export default function JobsPage() {
                     <p className="text-gray-500 text-xs mt-1">
                       Posted on {new Date(job.posted_at).toLocaleDateString()}
                     </p>
+                    {jobCategories.length > 0 && (
+                      <div className="flex flex-wrap gap-1.5 mt-2">
+                        {jobCategories.map((cat) => (
+                          <span
+                            key={cat}
+                            className="inline-block rounded-full bg-indigo-50 border border-indigo-200 px-2.5 py-0.5 text-xs font-medium text-indigo-800"
+                          >
+                            {cat}
+                          </span>
+                        ))}
+                      </div>
+                    )}
                   </div>
 
                   <div className="flex items-center gap-3 shrink-0">

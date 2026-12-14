@@ -11,6 +11,7 @@ interface JobItem {
   title: string;
   description: string;
   category: string;
+  categories?: string[] | string | null;
   company_id: number;
   location: string;
   requirements: string | null;
@@ -23,6 +24,29 @@ interface JobItem {
   plan_type: string;
   is_active: boolean;
   posted_at: string;
+}
+
+function getJobCategoriesList(job: Partial<JobItem>): string[] {
+  if (Array.isArray(job.categories)) {
+    const cleaned = job.categories
+      .map((c) => String(c || "").trim())
+      .filter(Boolean);
+    if (cleaned.length > 0) return Array.from(new Set(cleaned));
+  }
+  if (typeof job.categories === "string" && job.categories.trim()) {
+    const parsed = job.categories
+      .split(",")
+      .map((c) => c.trim())
+      .filter(Boolean);
+    if (parsed.length > 0) return Array.from(new Set(parsed));
+  }
+  if (job.category && String(job.category).trim()) {
+    return String(job.category)
+      .split(",")
+      .map((c) => c.trim())
+      .filter(Boolean);
+  }
+  return [];
 }
 
 interface ApplicationItem {
@@ -144,8 +168,10 @@ const CompanyDetailsPage = () => {
     null
   );
 
+  const [availableCategories, setAvailableCategories] = useState<string[]>([]);
   const [editingJob, setEditingJob] = useState<JobItem | null>(null);
   const [savingEdit, setSavingEdit] = useState(false);
+  const [editCategories, setEditCategories] = useState<string[]>([]);
   const [editForm, setEditForm] = useState({
     title: "",
     description: "",
@@ -160,6 +186,23 @@ const CompanyDetailsPage = () => {
     city: "",
     is_active: true,
   });
+
+  useEffect(() => {
+    apiFetch("/job-categories")
+      .then((res) => (res.ok ? res.json() : []))
+      .then((data) => {
+        if (Array.isArray(data)) {
+          setAvailableCategories(
+            data
+              .map((cat: any) =>
+                typeof cat === "string" ? cat : String(cat?.name || "")
+              )
+              .filter(Boolean)
+          );
+        }
+      })
+      .catch(() => {});
+  }, []);
 
   useEffect(() => {
     try {
@@ -382,11 +425,13 @@ const CompanyDetailsPage = () => {
   };
 
   const openEditJob = (job: JobItem) => {
+    const initialCats = getJobCategoriesList(job);
     setEditingJob(job);
+    setEditCategories(initialCats);
     setEditForm({
       title: job.title || "",
       description: job.description || "",
-      category: job.category || "",
+      category: initialCats[0] || job.category || "",
       location: job.location || "Remote",
       requirements: job.requirements || "",
       applyUrl: job.apply_url || "",
@@ -399,15 +444,35 @@ const CompanyDetailsPage = () => {
     });
   };
 
+  const toggleEditCategory = (cat: string) => {
+    setEditCategories((prev) => {
+      const next = prev.includes(cat)
+        ? prev.filter((item) => item !== cat)
+        : [...prev, cat];
+      setEditForm((form) => ({ ...form, category: next[0] || "" }));
+      return next;
+    });
+  };
+
   const handleSaveJobEdit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingJob || !company) return;
+
+    if (editCategories.length === 0 && !editForm.category.trim()) {
+      alert("Please select at least one category.");
+      return;
+    }
 
     const token = localStorage.getItem("token");
     if (!token) {
       alert("You must be logged in.");
       return;
     }
+
+    const finalCategories =
+      editCategories.length > 0
+        ? editCategories
+        : [editForm.category.trim()].filter(Boolean);
 
     setSavingEdit(true);
     setJobMessage(null);
@@ -418,7 +483,11 @@ const CompanyDetailsPage = () => {
           "Content-Type": "application/json",
           Authorization: `Bearer ${token}`,
         },
-        body: JSON.stringify(editForm),
+        body: JSON.stringify({
+          ...editForm,
+          category: finalCategories[0] || "",
+          categories: finalCategories,
+        }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
@@ -555,6 +624,10 @@ const CompanyDetailsPage = () => {
           (app) => Number(app.job_id) === Number(viewingApplicantsForJob.id)
         )
       : applications;
+
+  const categoryChoices = Array.from(
+    new Set([...availableCategories, ...editCategories])
+  );
 
   return (
     <div className="container mx-auto max-w-5xl p-6 space-y-8">
@@ -699,81 +772,86 @@ const CompanyDetailsPage = () => {
           </div>
         ) : (
           <div className="divide-y divide-gray-200">
-            {jobs.map((job) => (
-              <div
-                key={job.id}
-                className="py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4"
-              >
-                <div className="space-y-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <h3 className="font-bold text-blue-900">{job.title}</h3>
+            {jobs.map((job) => {
+              const jobCategories = getJobCategoriesList(job);
+              return (
+                <div
+                  key={job.id}
+                  className="py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4"
+                >
+                  <div className="space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h3 className="font-bold text-blue-900">{job.title}</h3>
+                      {userOwnsCompany && (
+                        <span
+                          className={`rounded-full px-2 py-0.5 text-xs font-semibold ${
+                            job.is_active
+                              ? "bg-emerald-100 text-emerald-800"
+                              : "bg-gray-200 text-gray-700"
+                          }`}
+                        >
+                          {job.is_active ? "Active" : "Inactive"}
+                        </span>
+                      )}
+                    </div>
+                    <div className="text-xs text-gray-600 flex flex-wrap gap-3">
+                      {jobCategories.length > 0 && (
+                        <span>{jobCategories.join(", ")}</span>
+                      )}
+                      <span>• {job.location}</span>
+                      {job.job_type && (
+                        <span>• {job.job_type.replace("_", " ")}</span>
+                      )}
+                      {job.salary && <span>• {job.salary}</span>}
+                      {[job.city, job.state, job.country].filter(Boolean).length >
+                        0 && (
+                        <span>
+                          •{" "}
+                          {[job.city, job.state, job.country]
+                            .filter(Boolean)
+                            .join(", ")}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    <Link
+                      href={`/jobs/${job.id}`}
+                      className="rounded-lg border border-gray-300 px-3 py-1.5 text-xs font-semibold text-gray-700 hover:bg-gray-50"
+                    >
+                      View
+                    </Link>
+
                     {userOwnsCompany && (
-                      <span
-                        className={`rounded-full px-2 py-0.5 text-xs font-semibold ${
-                          job.is_active
-                            ? "bg-emerald-100 text-emerald-800"
-                            : "bg-gray-200 text-gray-700"
-                        }`}
-                      >
-                        {job.is_active ? "Active" : "Inactive"}
-                      </span>
-                    )}
-                  </div>
-                  <div className="text-xs text-gray-600 flex flex-wrap gap-3">
-                    <span>{job.category}</span>
-                    <span>• {job.location}</span>
-                    {job.job_type && (
-                      <span>• {job.job_type.replace("_", " ")}</span>
-                    )}
-                    {job.salary && <span>• {job.salary}</span>}
-                    {[job.city, job.state, job.country].filter(Boolean).length >
-                      0 && (
-                      <span>
-                        •{" "}
-                        {[job.city, job.state, job.country]
-                          .filter(Boolean)
-                          .join(", ")}
-                      </span>
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => handleOpenApplicants(job)}
+                          className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700"
+                        >
+                          View Applicants
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => openEditJob(job)}
+                          className="rounded-lg border border-blue-900 px-3 py-1.5 text-xs font-semibold text-blue-900 hover:bg-blue-50"
+                        >
+                          Edit
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteJob(job)}
+                          className="rounded-lg border border-red-200 px-3 py-1.5 text-xs font-semibold text-red-600 hover:bg-red-50"
+                        >
+                          Delete
+                        </button>
+                      </>
                     )}
                   </div>
                 </div>
-
-                <div className="flex flex-wrap items-center gap-2 shrink-0">
-                  <Link
-                    href={`/jobs/${job.id}`}
-                    className="rounded-lg border border-gray-300 px-3 py-1.5 text-xs font-semibold text-gray-700 hover:bg-gray-50"
-                  >
-                    View
-                  </Link>
-
-                  {userOwnsCompany && (
-                    <>
-                      <button
-                        type="button"
-                        onClick={() => handleOpenApplicants(job)}
-                        className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700"
-                      >
-                        View Applicants
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => openEditJob(job)}
-                        className="rounded-lg border border-blue-900 px-3 py-1.5 text-xs font-semibold text-blue-900 hover:bg-blue-50"
-                      >
-                        Edit
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleDeleteJob(job)}
-                        className="rounded-lg border border-red-200 px-3 py-1.5 text-xs font-semibold text-red-600 hover:bg-red-50"
-                      >
-                        Delete
-                      </button>
-                    </>
-                  )}
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </div>
@@ -1233,18 +1311,76 @@ const CompanyDetailsPage = () => {
 
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div>
-                  <label className="block font-medium text-gray-700">
-                    Category *
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={editForm.category}
-                    onChange={(e) =>
-                      setEditForm({ ...editForm, category: e.target.value })
-                    }
-                    className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2"
-                  />
+                  <div className="flex items-center justify-between gap-2">
+                    <label className="block font-medium text-gray-700">
+                      Categories *
+                    </label>
+                    {editCategories.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditCategories([]);
+                          setEditForm((prev) => ({ ...prev, category: "" }));
+                        }}
+                        className="text-xs text-blue-700 hover:underline"
+                      >
+                        Clear ({editCategories.length})
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="mt-1 max-h-36 overflow-y-auto rounded-lg border border-gray-300 bg-white p-2 space-y-1.5">
+                    {categoryChoices.length > 0 ? (
+                      categoryChoices.map((cat) => (
+                        <label
+                          key={cat}
+                          className="flex items-center gap-2 text-xs text-gray-800 cursor-pointer"
+                        >
+                          <input
+                            type="checkbox"
+                            checked={editCategories.includes(cat)}
+                            onChange={() => toggleEditCategory(cat)}
+                            className="h-3.5 w-3.5"
+                          />
+                          <span>{cat}</span>
+                        </label>
+                      ))
+                    ) : (
+                      <input
+                        type="text"
+                        required
+                        value={editForm.category}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setEditForm({ ...editForm, category: val });
+                          setEditCategories(val.trim() ? [val.trim()] : []);
+                        }}
+                        placeholder="Category"
+                        className="w-full rounded border border-gray-300 px-2.5 py-1.5"
+                      />
+                    )}
+                  </div>
+
+                  {editCategories.length > 0 && (
+                    <div className="mt-1.5 flex flex-wrap gap-1">
+                      {editCategories.map((cat) => (
+                        <span
+                          key={cat}
+                          className="inline-flex items-center gap-1 rounded bg-blue-50 border border-blue-200 px-2 py-0.5 text-[11px] font-medium text-blue-900"
+                        >
+                          {cat}
+                          <button
+                            type="button"
+                            onClick={() => toggleEditCategory(cat)}
+                            aria-label={`Remove ${cat}`}
+                            className="text-blue-700 hover:text-blue-950 font-bold"
+                          >
+                            &times;
+                          </button>
+                        </span>
+                      ))}
+                    </div>
+                  )}
                 </div>
 
                 <div>

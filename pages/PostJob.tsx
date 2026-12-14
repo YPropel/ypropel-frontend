@@ -16,6 +16,19 @@ type State = { name: string; abbreviation: string };
 type City = { name: string };
 type CompanyOption = { id: number; name: string };
 
+function formatJobCategories(job: any): string {
+  if (Array.isArray(job?.categories)) {
+    const cleaned = job.categories
+      .map((c: unknown) => String(c || "").trim())
+      .filter(Boolean);
+    if (cleaned.length > 0) return cleaned.join(", ");
+  }
+  if (typeof job?.categories === "string" && job.categories.trim()) {
+    return job.categories.trim();
+  }
+  return job?.category ? String(job.category) : "";
+}
+
 const PostJob = () => {
   const router = useRouter();
   const hasProcessedReturnRef = useRef(false);
@@ -25,7 +38,7 @@ const PostJob = () => {
 
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
-  const [category, setCategory] = useState("");
+  const [selectedCategories, setSelectedCategories] = useState<string[]>([]);
   const [location, setLocation] = useState("Remote");
   const [requirements, setRequirements] = useState("");
   const [applyUrl, setApplyUrl] = useState("");
@@ -45,6 +58,12 @@ const PostJob = () => {
   const [countries, setCountries] = useState<Country[]>([]);
   const [states, setStates] = useState<State[]>([]);
   const [cities, setCities] = useState<City[]>([]);
+
+  const toggleCategory = (cat: string) => {
+    setSelectedCategories((prev) =>
+      prev.includes(cat) ? prev.filter((item) => item !== cat) : [...prev, cat]
+    );
+  };
 
   // Load user's companies so employers with multiple companies can switch between them
   useEffect(() => {
@@ -172,10 +191,18 @@ const PostJob = () => {
           localStorage.getItem("companyId") ||
           undefined;
 
+        const normalizedCats: string[] = Array.isArray(pendingJob.categories)
+          ? pendingJob.categories.map((c: unknown) => String(c || "").trim()).filter(Boolean)
+          : pendingJob.category
+          ? [String(pendingJob.category).trim()]
+          : [];
+
         const response = await apiFetch("/companies/post-job", {
           method: "POST",
           body: JSON.stringify({
             ...pendingJob,
+            category: normalizedCats[0] || pendingJob.category || "",
+            categories: normalizedCats,
             companyId: selectedCid,
             planType: "pay_per_post",
             sessionId,
@@ -346,7 +373,7 @@ const PostJob = () => {
     if (
       !title ||
       !description ||
-      !category ||
+      selectedCategories.length === 0 ||
       !location ||
       !country ||
       !state ||
@@ -354,7 +381,7 @@ const PostJob = () => {
       !jobType ||
       !planType
     ) {
-      setError("All required fields must be filled.");
+      setError("All required fields must be filled, including at least one category.");
       return;
     }
 
@@ -371,7 +398,8 @@ const PostJob = () => {
       companyId: activeCompanyId,
       title,
       description,
-      category,
+      category: selectedCategories[0],
+      categories: selectedCategories,
       location,
       requirements,
       applyUrl: applyUrl.trim(),
@@ -451,7 +479,7 @@ const PostJob = () => {
 
         setTitle("");
         setDescription("");
-        setCategory("");
+        setSelectedCategories([]);
         setLocation("Remote");
         setRequirements("");
         setApplyUrl("");
@@ -564,20 +592,64 @@ const PostJob = () => {
         </div>
 
         <div>
-          <label className="block">Category</label>
-          <select
-            className="w-full p-2 border border-gray-300 bg-white"
-            value={category}
-            onChange={(e) => setCategory(e.target.value)}
-            required
-          >
-            <option value="">Select a category</option>
-            {categories.map((cat) => (
-              <option key={cat} value={cat}>
-                {cat}
-              </option>
-            ))}
-          </select>
+          <div className="flex items-center justify-between gap-2 mb-1">
+            <label className="block font-medium">
+              Categories{" "}
+              <span className="text-xs font-normal text-gray-500">
+                (Select one or more)
+              </span>
+            </label>
+            {selectedCategories.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setSelectedCategories([])}
+                className="text-xs text-blue-700 hover:underline"
+              >
+                Clear ({selectedCategories.length})
+              </button>
+            )}
+          </div>
+
+          <div className="max-h-48 overflow-y-auto p-3 border border-gray-300 bg-white grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2">
+            {categories.map((cat) => {
+              const checked = selectedCategories.includes(cat);
+              return (
+                <label
+                  key={cat}
+                  className="flex items-center gap-2 text-sm text-gray-800 cursor-pointer"
+                >
+                  <input
+                    type="checkbox"
+                    checked={checked}
+                    onChange={() => toggleCategory(cat)}
+                    className="h-4 w-4"
+                  />
+                  <span>{cat}</span>
+                </label>
+              );
+            })}
+          </div>
+
+          {selectedCategories.length > 0 && (
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {selectedCategories.map((cat) => (
+                <span
+                  key={cat}
+                  className="inline-flex items-center gap-1 rounded bg-blue-50 border border-blue-200 px-2 py-0.5 text-xs font-medium text-blue-900"
+                >
+                  {cat}
+                  <button
+                    type="button"
+                    onClick={() => toggleCategory(cat)}
+                    aria-label={`Remove ${cat}`}
+                    className="text-blue-700 hover:text-blue-950 font-bold"
+                  >
+                    &times;
+                  </button>
+                </span>
+              ))}
+            </div>
+          )}
         </div>
 
         <div>
@@ -736,7 +808,7 @@ const PostJob = () => {
               <li key={job.id} className="py-2 border-b">
                 <h3 className="text-lg font-semibold">{job.title}</h3>
                 <p><strong>Description:</strong> {job.description}</p>
-                <p><strong>Category:</strong> {job.category}</p>
+                <p><strong>Categories:</strong> {formatJobCategories(job)}</p>
                 <p><strong>Location:</strong> {job.location}</p>
                 <p><strong>Job Type:</strong> {job.job_type}</p>
                 <p><strong>Salary:</strong> {job.salary}</p>

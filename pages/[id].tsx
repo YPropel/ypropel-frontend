@@ -21,7 +21,34 @@ type Job = {
   state?: string;
   city?: string;
   category?: string;
+  categories?: string[] | string | null;
 };
+
+function getJobCategories(job: Job | null): string[] {
+  if (!job) return [];
+  const rawList: string[] = [];
+
+  if (Array.isArray(job.categories)) {
+    for (const item of job.categories) {
+      const val = String(item || "").trim();
+      if (val) rawList.push(val);
+    }
+  } else if (typeof job.categories === "string" && job.categories.trim()) {
+    for (const part of job.categories.split(",")) {
+      const val = part.trim();
+      if (val) rawList.push(val);
+    }
+  }
+
+  if (rawList.length === 0 && job.category && String(job.category).trim()) {
+    for (const part of String(job.category).split(",")) {
+      const val = part.trim();
+      if (val) rawList.push(val);
+    }
+  }
+
+  return Array.from(new Set(rawList));
+}
 
 function getPreviewDescription(text?: string, maxLength = 380) {
   const clean = (text || "").trim();
@@ -101,6 +128,8 @@ export default function JobDetailsPage() {
     [job?.description]
   );
 
+  const jobCategories = useMemo(() => getJobCategories(job), [job]);
+
   if (loading)
     return (
       <div className="min-h-screen grid place-items-center text-gray-500">
@@ -143,13 +172,15 @@ export default function JobDetailsPage() {
               {job.salary && <span>• {job.salary}</span>}
               {(job.city || job.state || job.country) && (
                 <span>
-                  - {[job.city, job.state, job.country].filter(Boolean).join(", ")}
+                  • {[job.city, job.state, job.country].filter(Boolean).join(", ")}
                 </span>
               )}
-              {job.category && <span>• {job.category}</span>}
+              {jobCategories.length > 0 && (
+                <span>• {jobCategories.join(", ")}</span>
+              )}
               {job.posted_at && (
                 <span className="text-gray-500 text-sm">
-                  - Posted {new Date(job.posted_at).toLocaleDateString()}
+                  • Posted {new Date(job.posted_at).toLocaleDateString()}
                 </span>
               )}
             </div>

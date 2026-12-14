@@ -3,7 +3,6 @@ import { useRouter } from "next/router";
 import { apiFetch } from "../apiClient";
 
 const PostJobSuccess = () => {
-    
   const router = useRouter();
   const hasProcessedRef = useRef(false);
 
@@ -50,6 +49,14 @@ const PostJobSuccess = () => {
       try {
         const pendingJob = JSON.parse(rawPending);
 
+        const normalizedCategories: string[] = Array.isArray(pendingJob.categories)
+          ? pendingJob.categories
+              .map((c: unknown) => String(c || "").trim())
+              .filter(Boolean)
+          : pendingJob.category
+          ? [String(pendingJob.category).trim()]
+          : [];
+
         const response = await apiFetch("/companies/post-job", {
           method: "POST",
           headers: {
@@ -58,6 +65,8 @@ const PostJobSuccess = () => {
           },
           body: JSON.stringify({
             ...pendingJob,
+            category: normalizedCategories[0] || pendingJob.category || "",
+            categories: normalizedCategories,
             planType: "pay_per_post",
             sessionId,
           }),
@@ -74,7 +83,7 @@ const PostJobSuccess = () => {
         localStorage.removeItem("pendingJobPost");
         sessionStorage.removeItem("pendingJobPost");
 
-       if (data.companyId) {
+        if (data.companyId) {
           const cid = String(data.companyId);
           setCompanyId(cid);
           localStorage.setItem("companyId", cid);
@@ -100,7 +109,7 @@ const PostJobSuccess = () => {
         </>
       )}
 
-   {status === "success" && (
+      {status === "success" && (
         <>
           <h2 className="text-2xl font-bold text-green-600">Job Published!</h2>
           <p className="text-gray-700 mt-3">{message}</p>

@@ -6,6 +6,7 @@ type Job = {
   title: string;
   description?: string;
   category?: string;
+  categories?: string[];
   company?: string;
   location?: string;
   requirements?: string;
@@ -37,6 +38,20 @@ const JOB_TYPES = [
   { label: "Hourly", value: "hourly" },
 ];
 
+function extractJobCategories(job?: Partial<Job> | null): string[] {
+  if (!job) return [];
+  if (Array.isArray(job.categories) && job.categories.length > 0) {
+    return job.categories.map((c) => String(c).trim()).filter(Boolean);
+  }
+  if (typeof job.category === "string" && job.category.trim()) {
+    return job.category
+      .split(",")
+      .map((c) => c.trim())
+      .filter(Boolean);
+  }
+  return [];
+}
+
 export default function AdminJobsPage() {
   // Admin auth state
   const [isAuthorized, setIsAuthorized] = useState<boolean | null>(null);
@@ -64,6 +79,7 @@ export default function AdminJobsPage() {
     title: "",
     description: "",
     category: "",
+    categories: [],
     company: "",
     location: "",
     requirements: "",
@@ -228,12 +244,18 @@ export default function AdminJobsPage() {
   // Load selected job data into form
   useEffect(() => {
     if (selectedJob) {
-      setFormData({ ...selectedJob });
+      const initialCategories = extractJobCategories(selectedJob);
+      setFormData({
+        ...selectedJob,
+        categories: initialCategories,
+        category: initialCategories[0] || selectedJob.category || "",
+      });
     } else {
       setFormData({
         title: "",
         description: "",
         category: "",
+        categories: [],
         company: "",
         location: "",
         requirements: "",
@@ -266,6 +288,22 @@ export default function AdminJobsPage() {
     }));
   }
 
+  function handleToggleCategory(catName: string) {
+    setFormData((prev) => {
+      const current = extractJobCategories(prev);
+      const exists = current.some((c) => c.toLowerCase() === catName.toLowerCase());
+      const next = exists
+        ? current.filter((c) => c.toLowerCase() !== catName.toLowerCase())
+        : [...current, catName];
+
+      return {
+        ...prev,
+        categories: next,
+        category: next[0] || "",
+      };
+    });
+  }
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
 
@@ -284,8 +322,9 @@ export default function AdminJobsPage() {
       return;
     }
 
-    if (!formData.category) {
-      alert("Category is required");
+    const selectedCategories = extractJobCategories(formData);
+    if (selectedCategories.length === 0) {
+      alert("Please select at least one Category");
       return;
     }
 
@@ -298,13 +337,19 @@ export default function AdminJobsPage() {
       const method = selectedJob ? "PUT" : "POST";
       const url = selectedJob ? `/admin/jobs/${selectedJob.id}` : "/admin/jobs";
 
+      const payload = {
+        ...formData,
+        categories: selectedCategories,
+        category: selectedCategories[0],
+      };
+
       const res = await apiFetch(url, {
         method,
         headers: {
           "Content-Type": "application/json",
           Authorization: `Bearer ${token}`,
         },
-        body: JSON.stringify(formData),
+        body: JSON.stringify(payload),
       });
 
       if (!res.ok) {
@@ -351,6 +396,8 @@ export default function AdminJobsPage() {
   if (isAuthorized === false) {
     return null;
   }
+
+  const activeFormCategories = extractJobCategories(formData);
 
   return (
     <div className="max-w-5xl mx-auto p-6">
@@ -402,26 +449,36 @@ export default function AdminJobsPage() {
           />
         </div>
 
-        {/* Category */}
+        {/* Categories (Multi-select) */}
         <div>
-          <label htmlFor="category" className="block font-semibold mb-1">
-            Category <span className="text-red-600">*</span>
-          </label>
-          <select
-            id="category"
-            name="category"
-            value={formData.category || ""}
-            onChange={handleChange}
-            required
-            className="w-full border rounded px-3 py-2"
-          >
-            <option value="">Select Category</option>
-            {categories.map((cat) => (
-              <option key={cat.id} value={cat.name}>
-                {cat.name}
-              </option>
-            ))}
-          </select>
+          <span className="block font-semibold mb-1">
+            Categories <span className="text-red-600">*</span>
+          </span>
+          <div className="max-h-48 overflow-y-auto border rounded p-3 bg-white grid grid-cols-1 sm:grid-cols-2 gap-2">
+            {categories.map((cat) => {
+              const checked = activeFormCategories.some(
+                (c) => c.toLowerCase() === cat.name.toLowerCase()
+              );
+              return (
+                <label
+                  key={cat.id}
+                  className="flex items-center space-x-2 text-sm cursor-pointer"
+                >
+                  <input
+                    type="checkbox"
+                    checked={checked}
+                    onChange={() => handleToggleCategory(cat.name)}
+                  />
+                  <span>{cat.name}</span>
+                </label>
+              );
+            })}
+          </div>
+          {activeFormCategories.length > 0 && (
+            <p className="text-xs text-gray-600 mt-1">
+              Selected: {activeFormCategories.join(", ")}
+            </p>
+          )}
 
           {/* Add new category + mandatory pillar selection */}
           <div className="mt-4 flex flex-wrap gap-2 items-center">
@@ -518,9 +575,16 @@ export default function AdminJobsPage() {
                         throw new Error(data.error || "Failed to delete category");
                       }
                       setRefreshFlag((f) => !f);
-                      if (formData.category === cat.name) {
-                        setFormData((prev) => ({ ...prev, category: "" }));
-                      }
+                      setFormData((prev) => {
+                        const filtered = extractJobCategories(prev).filter(
+                          (c) => c.toLowerCase() !== cat.name.toLowerCase()
+                        );
+                        return {
+                          ...prev,
+                          categories: filtered,
+                          category: filtered[0] || "",
+                        };
+                      });
                       setShowDeleteList(false);
                     } catch (err: any) {
                       alert(err.message);
@@ -759,37 +823,42 @@ export default function AdminJobsPage() {
             </tr>
           </thead>
           <tbody>
-            {jobs.map((job) => (
-              <tr key={job.id} className="hover:bg-gray-100">
-                <td className="border px-4 py-2">{job.title}</td>
-                <td className="border px-4 py-2">{job.company}</td>
-                <td className="border px-4 py-2">{job.category}</td>
-                <td className="border px-4 py-2">{job.location}</td>
-                <td className="border px-4 py-2">{job.salary}</td>
-                <td className="border px-4 py-2">{job.job_type?.replace(/_/g, " ")}</td>
-                <td className="border px-4 py-2">{job.country}</td>
-                <td className="border px-4 py-2">{job.state}</td>
-                <td className="border px-4 py-2">{job.city}</td>
-                <td className="border px-4 py-2">{job.is_active ? "Yes" : "No"}</td>
-                <td className="border px-4 py-2">
-                  {job.expires_at ? new Date(job.expires_at).toLocaleDateString() : "—"}
-                </td>
-                <td className="border px-4 py-2 space-x-2">
-                  <button
-                    onClick={() => setSelectedJob(job)}
-                    className="bg-blue-600 text-white px-3 py-1 rounded hover:bg-blue-700"
-                  >
-                    Edit
-                  </button>
-                  <button
-                    onClick={() => handleDelete(job.id)}
-                    className="bg-red-600 text-white px-3 py-1 rounded hover:bg-red-700"
-                  >
-                    Delete
-                  </button>
-                </td>
-              </tr>
-            ))}
+            {jobs.map((job) => {
+              const rowCategories = extractJobCategories(job);
+              return (
+                <tr key={job.id} className="hover:bg-gray-100">
+                  <td className="border px-4 py-2">{job.title}</td>
+                  <td className="border px-4 py-2">{job.company}</td>
+                  <td className="border px-4 py-2">
+                    {rowCategories.length > 0 ? rowCategories.join(", ") : job.category || "—"}
+                  </td>
+                  <td className="border px-4 py-2">{job.location}</td>
+                  <td className="border px-4 py-2">{job.salary}</td>
+                  <td className="border px-4 py-2">{job.job_type?.replace(/_/g, " ")}</td>
+                  <td className="border px-4 py-2">{job.country}</td>
+                  <td className="border px-4 py-2">{job.state}</td>
+                  <td className="border px-4 py-2">{job.city}</td>
+                  <td className="border px-4 py-2">{job.is_active ? "Yes" : "No"}</td>
+                  <td className="border px-4 py-2">
+                    {job.expires_at ? new Date(job.expires_at).toLocaleDateString() : "—"}
+                  </td>
+                  <td className="border px-4 py-2 space-x-2">
+                    <button
+                      onClick={() => setSelectedJob(job)}
+                      className="bg-blue-600 text-white px-3 py-1 rounded hover:bg-blue-700"
+                    >
+                      Edit
+                    </button>
+                    <button
+                      onClick={() => handleDelete(job.id)}
+                      className="bg-red-600 text-white px-3 py-1 rounded hover:bg-red-700"
+                    >
+                      Delete
+                    </button>
+                  </td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       )}
