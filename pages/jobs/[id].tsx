@@ -1,6 +1,6 @@
 /* pages/jobs/[id].tsx */
 /* eslint-disable @next/next/no-img-element */
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useState } from "react";
 import { useRouter } from "next/router";
 import Link from "next/link";
 import Head from "next/head";
@@ -23,18 +23,6 @@ type Job = {
   category?: string;
   categories?: string[];
 };
-
-function getPreviewDescription(text?: string, maxLength = 380) {
-  const clean = (text || "").trim();
-  if (!clean) return { preview: "", isTruncated: false };
-  if (clean.length <= maxLength) {
-    return { preview: clean, isTruncated: false };
-  }
-  const cut = clean.slice(0, maxLength);
-  const lastSpace = cut.lastIndexOf(" ");
-  const safeCut = lastSpace > 200 ? cut.slice(0, lastSpace) : cut;
-  return { preview: `${safeCut}...`, isTruncated: true };
-}
 
 export default function JobDetailsPage() {
   const router = useRouter();
@@ -98,11 +86,6 @@ export default function JobDetailsPage() {
     })();
   }, [job]);
 
-  const { preview: descriptionPreview, isTruncated } = useMemo(
-    () => getPreviewDescription(job?.description),
-    [job?.description]
-  );
-
   if (loading)
     return (
       <div className="min-h-screen grid place-items-center text-gray-500">
@@ -153,7 +136,7 @@ export default function JobDetailsPage() {
               {job.salary && <span>• {job.salary}</span>}
               {(job.city || job.state || job.country) && (
                 <span>
-- {[job.city, job.state, job.country].filter(Boolean).join(", ")}
+                  • {[job.city, job.state, job.country].filter(Boolean).join(", ")}
                 </span>
               )}
               {jobCategories.length > 0 && (
@@ -161,7 +144,7 @@ export default function JobDetailsPage() {
               )}
               {job.posted_at && (
                 <span className="text-gray-500 text-sm">
-- Posted {new Date(job.posted_at).toLocaleDateString()}
+                  • Posted {new Date(job.posted_at).toLocaleDateString()}
                 </span>
               )}
             </div>
@@ -180,7 +163,7 @@ export default function JobDetailsPage() {
                   onClick={() => saveReturnTarget(jobReturnPath)}
                   className="inline-flex items-center rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold px-5 py-3"
                 >
-                  Sign Up Free to Apply
+                  Apply
                 </Link>
               ) : isApplied ? (
                 <span className="inline-flex items-center rounded-lg bg-emerald-100 text-emerald-900 border border-emerald-300 font-semibold px-5 py-3">
@@ -217,68 +200,25 @@ export default function JobDetailsPage() {
           </header>
 
           <section className="mt-6 bg-white border rounded-xl p-6 shadow-sm space-y-6">
-            {isGuest ? (
-              <div className="space-y-4">
-                {descriptionPreview && (
-                  <div className="relative">
-                    <h2 className="font-semibold text-blue-900 mb-2">
-                      Role Overview
-                    </h2>
-                    <p className="whitespace-pre-line text-gray-800">
-                      {descriptionPreview}
-                    </p>
-                    {(isTruncated || job.requirements) && (
-                      <div className="pointer-events-none absolute inset-x-0 bottom-0 h-14 bg-gradient-to-t from-white to-transparent" />
-                    )}
-                  </div>
-                )}
-
-                <div className="rounded-xl border border-blue-200 bg-gradient-to-br from-blue-50 to-emerald-50 p-6 text-center space-y-3">
-                  <p className="text-xs font-semibold uppercase tracking-wide text-emerald-700">
-                    Free Member Preview
-                  </p>
-                  <h2 className="text-lg font-bold text-blue-900">
-                    Create a free YPropel account to view full requirements &amp; apply
-                  </h2>
-                  <p className="text-sm text-gray-600 max-w-lg mx-auto">
-                    Join students and early-career professionals to unlock
-                    direct application links, full role details, and employer
-                    pipeline matching.
-                  </p>
-                  <div className="pt-1">
-                    <Link
-                      href={`/main?next=${jobReturnPath}&redirect=${jobReturnPath}`}
-                      onClick={() => saveReturnTarget(jobReturnPath)}
-                      className="inline-block rounded-lg bg-emerald-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700"
-                    >
-                      Sign Up Free to Apply →
-                    </Link>
-                  </div>
-                </div>
+            {job.description && (
+              <div>
+                <h2 className="font-semibold text-blue-900 mb-2">
+                  Description
+                </h2>
+                <p className="whitespace-pre-line text-gray-800">
+                  {job.description}
+                </p>
               </div>
-            ) : (
-              <>
-                {job.description && (
-                  <div>
-                    <h2 className="font-semibold text-blue-900 mb-2">
-                      Description
-                    </h2>
-                    <p className="whitespace-pre-line text-gray-800">
-                      {job.description}
-                    </p>
-                  </div>
-                )}
-                {job.requirements && (
-                  <div>
-                    <h2 className="font-semibold text-blue-900 mb-2">
-                      Requirements
-                    </h2>
-                    <p className="whitespace-pre-line text-gray-800">
-                      {job.requirements}
-                    </p>
-                  </div>
-                )}
-              </>
+            )}
+            {job.requirements && (
+              <div>
+                <h2 className="font-semibold text-blue-900 mb-2">
+                  Requirements
+                </h2>
+                <p className="whitespace-pre-line text-gray-800">
+                  {job.requirements}
+                </p>
+              </div>
             )}
           </section>
         </div>
