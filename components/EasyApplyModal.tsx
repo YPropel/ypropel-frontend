@@ -25,7 +25,7 @@ export const EasyApplyModal: React.FC<EasyApplyModalProps> = ({
   job,
   onClose,
   onApplied,
-  editProfilePath = "/profile/edit",
+  editProfilePath = "/profile",
 }) => {
   const router = useRouter();
   const [loadingResumes, setLoadingResumes] = useState(true);
