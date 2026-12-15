@@ -161,10 +161,10 @@ function looksLikeRandomMash(rawName: string): boolean {
 }
 
 export default function LandingPage({
-  defaultAuthMode = "login",
+  defaultAuthMode = "signup",
 }: LandingPageProps) {
   const initialView =
-    defaultAuthMode === "signup" ? AuthView.SignUp : AuthView.Login;
+    defaultAuthMode === "login" ? AuthView.Login : AuthView.SignUp;
 
   const [view, setView] = useState<AuthView>(initialView);
   const [loginData, setLoginData] = useState({ email: "", password: "" });
@@ -644,7 +644,7 @@ export default function LandingPage({
   const renderAuthCard = () => (
     <>
       {/* Tabs: Login left, Sign Up right */}
-      <div className="flex mb-4 border-b border-gray-200">
+      <div className="flex mb-3 border-b border-gray-200">
         <button
           onClick={() => {
             setSignUpError(null);
@@ -652,7 +652,7 @@ export default function LandingPage({
             setLoginUnverifiedEmail(null);
             setView(AuthView.Login);
           }}
-          className={`flex-1 py-2.5 text-center font-semibold text-sm ${
+          className={`flex-1 py-2 text-center font-semibold text-sm ${
             view === AuthView.Login
               ? "border-b-4 border-blue-900 text-blue-900"
               : "text-gray-500 hover:text-gray-700"
@@ -670,7 +670,7 @@ export default function LandingPage({
             setFormMountedAt(Date.now());
             setView(AuthView.SignUp);
           }}
-          className={`flex-1 py-2.5 text-center font-semibold text-sm ${
+          className={`flex-1 py-2 text-center font-semibold text-sm ${
             view === AuthView.SignUp
               ? "border-b-4 border-blue-900 text-blue-900"
               : "text-gray-500 hover:text-gray-700"
@@ -733,11 +733,11 @@ export default function LandingPage({
             </div>
           ) : (
             <>
-              <div className="mb-3">
+              <div className="mb-2.5">
                 <div data-google-signup className="flex justify-center"></div>
               </div>
 
-              <div className="relative my-3 flex items-center">
+              <div className="relative my-2.5 flex items-center">
                 <div className="flex-grow border-t border-gray-200" />
                 <span className="mx-2.5 text-[11px] uppercase tracking-wider text-gray-400">
                   or with email
@@ -745,7 +745,7 @@ export default function LandingPage({
                 <div className="flex-grow border-t border-gray-200" />
               </div>
 
-              <form onSubmit={handleSignUp} className="space-y-2.5">
+              <form onSubmit={handleSignUp} className="space-y-2">
                 <input
                   type="text"
                   name="name"
@@ -753,7 +753,7 @@ export default function LandingPage({
                   value={signUpData.name}
                   onChange={handleChange}
                   required
-                  className="w-full px-3 py-2.5 text-sm border border-gray-300 rounded-lg"
+                  className="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg"
                 />
                 <input
                   type="email"
@@ -762,7 +762,7 @@ export default function LandingPage({
                   value={signUpData.email}
                   onChange={handleChange}
                   required
-                  className="w-full px-3 py-2.5 text-sm border border-gray-300 rounded-lg"
+                  className="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg"
                 />
                 <input
                   type="password"
@@ -772,7 +772,7 @@ export default function LandingPage({
                   onChange={handleChange}
                   minLength={7}
                   required
-                  className="w-full px-3 py-2.5 text-sm border border-gray-300 rounded-lg"
+                  className="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg"
                 />
                 <input
                   type="password"
@@ -782,14 +782,14 @@ export default function LandingPage({
                   onChange={handleChange}
                   minLength={7}
                   required
-                  className="w-full px-3 py-2.5 text-sm border border-gray-300 rounded-lg"
+                  className="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg"
                 />
                 <select
                   name="experienceLevel"
                   value={signUpData.experienceLevel}
                   onChange={handleChange}
                   required
-                  className="w-full px-3 py-2.5 text-sm border border-gray-300 rounded-lg bg-white text-gray-700"
+                  className="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg bg-white text-gray-700"
                 >
                   <option value="">Select your current stage</option>
                   {experienceLevels.map((level) => (
@@ -823,11 +823,11 @@ export default function LandingPage({
                   Create Free Account →
                 </button>
               </form>
-              <p className="mt-2.5 text-center text-[11px] text-gray-500">
+              <p className="mt-2 text-center text-[11px] text-gray-500">
                 Free forever for students &amp; early-career talent. By joining
                 you agree to our Terms &amp; Privacy.
               </p>
-              <div className="mt-3 pt-2.5 border-t border-gray-100 text-center">
+              <div className="mt-2.5 pt-2 border-t border-gray-100 text-center">
                 <a
                   href={employerHref}
                   className="text-xs font-semibold text-blue-900 hover:text-emerald-700 hover:underline"
@@ -868,11 +868,11 @@ export default function LandingPage({
             </div>
           )}
 
-          <div className="mb-3">
+          <div className="mb-2.5">
             <div data-google-signin className="flex justify-center"></div>
           </div>
 
-          <div className="relative my-3 flex items-center">
+          <div className="relative my-2.5 flex items-center">
             <div className="flex-grow border-t border-gray-200" />
             <span className="mx-2.5 text-[11px] uppercase tracking-wider text-gray-400">
               or with email
@@ -880,7 +880,7 @@ export default function LandingPage({
             <div className="flex-grow border-t border-gray-200" />
           </div>
 
-          <form onSubmit={handleLogin} className="space-y-2.5">
+          <form onSubmit={handleLogin} className="space-y-2">
             <input
               type="email"
               name="email"
@@ -888,7 +888,7 @@ export default function LandingPage({
               value={loginData.email}
               onChange={handleChange}
               required
-              className="w-full px-3 py-2.5 text-sm border border-gray-300 rounded-lg"
+              className="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg"
             />
             <input
               type="password"
@@ -897,7 +897,7 @@ export default function LandingPage({
               value={loginData.password}
               onChange={handleChange}
               required
-              className="w-full px-3 py-2.5 text-sm border border-gray-300 rounded-lg"
+              className="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg"
             />
             <button
               type="submit"
@@ -907,12 +907,12 @@ export default function LandingPage({
             </button>
           </form>
           <div
-            className="mt-3 text-center text-xs text-blue-700 hover:underline cursor-pointer"
+            className="mt-2.5 text-center text-xs text-blue-700 hover:underline cursor-pointer"
             onClick={() => setView(AuthView.ForgotPassword)}
           >
             Forgot Password?
           </div>
-          <div className="mt-3 pt-2.5 border-t border-gray-100 text-center">
+          <div className="mt-2.5 pt-2 border-t border-gray-100 text-center">
             <a
               href={employerHref}
               className="text-xs font-semibold text-blue-900 hover:text-emerald-700 hover:underline"
@@ -931,7 +931,7 @@ export default function LandingPage({
             value={forgotEmail}
             onChange={handleChange}
             required
-            className="w-full px-3 py-2.5 text-sm border border-gray-300 rounded-lg"
+            className="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg"
           />
           <button
             type="submit"
@@ -961,66 +961,76 @@ export default function LandingPage({
         strategy="beforeInteractive"
       />
 
-      {/* Hero – centered larger logo, raised section */}
+      {/* Hero – mobile-first order so Sign Up appears right away */}
       <section className="bg-gray-50">
-        <div className="mx-auto max-w-6xl px-4 pt-6 pb-10 md:pt-8 md:pb-12">
-          <div className="md:grid md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] md:gap-8 items-start">
-            {/* LEFT SIDE – Title, Slogan, Pipeline Highlight & Centered Big Logo */}
-            <div className="max-w-2xl text-center md:text-left">
-              <span className="inline-block rounded-full bg-blue-100 text-blue-900 text-xs font-semibold px-3 py-1 mb-2.5">
-                Active Company Pipelines • Students &amp; Early-Career (0–5 Yrs)
-              </span>
-              <h1 className="text-3xl md:text-4xl font-extrabold tracking-tight text-blue-900">
+        <div className="mx-auto max-w-6xl px-3.5 sm:px-4 pt-4 pb-8 md:pt-8 md:pb-12">
+          <div className="flex flex-col md:grid md:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)] md:gap-8 items-start">
+            {/* HEADLINE + AUTH CARD (mobile: top & right below headline; desktop: left + right) */}
+            <div className="w-full text-center md:text-left">
+              <div className="flex items-center justify-center md:justify-start gap-2.5 mb-2">
+                <img
+                  src="/ypropel-logo.png"
+                  alt="YPropel"
+                  className="h-10 w-auto sm:h-12 md:hidden"
+                />
+                <span className="inline-block rounded-full bg-blue-100 text-blue-900 text-[11px] sm:text-xs font-semibold px-2.5 py-1">
+                  Active Pipelines • Students &amp; Early-Career (0–5 Yrs)
+                </span>
+              </div>
+
+              <h1 className="text-2xl sm:text-3xl md:text-4xl font-extrabold tracking-tight text-blue-900 leading-snug">
                 Where Students &amp; Early-Career Talent{" "}
                 <span className="text-emerald-600">
                   Enter Active Company Pipelines
                 </span>
               </h1>
 
-              <p className="mt-3 text-gray-700 text-base md:text-lg">
-                Instead of waiting on one-off job boards alone, build your profile
-                and pick your target roles so YPropel and partner teams can match
-                you directly into active company pipelines for internships and
-                early-career opportunities (0–5 years of experience)—and{" "}
-                <span className="font-semibold text-blue-900">
-                  we&apos;ll let you know as soon as you&apos;re selected.
-                </span>
+              <p className="mt-2 text-gray-700 text-sm sm:text-base md:text-lg leading-relaxed">
+                Pick your target roles and build your profile to get matched into
+                active company pipelines for internships and early-career roles
+                (0–5 yrs)—often before public postings close.
               </p>
 
-              <p className="mt-2.5 text-sm md:text-base font-semibold text-emerald-700">
-                We maintain an open pipeline with companies for any role that
-                opens up—before it&apos;s posted anywhere else (plus fresh
-                internships and 0–5 year jobs added daily).
+              {/* Mobile Sign Up Card placed right below concise value prop */}
+              <div className="mt-4 md:hidden text-left">
+                <div className="bg-white rounded-xl shadow-md border border-gray-200 p-4 w-full">
+                  {renderAuthCard()}
+                </div>
+              </div>
+
+              <p className="mt-4 md:mt-3 text-xs sm:text-sm md:text-base font-semibold text-emerald-700">
+                Fresh internships and 0–5 year jobs added daily, plus ongoing
+                company talent pools.
               </p>
 
-              <div className="mt-5 flex flex-wrap justify-center md:justify-start gap-3">
+              <div className="mt-4 flex flex-wrap justify-center md:justify-start gap-2.5">
                 <button
                   type="button"
                   onClick={() => openAuthModal("signup")}
-                  className="rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold px-5 py-2.5 shadow-sm"
+                  className="rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold px-4 py-2.5 shadow-sm"
                 >
                   Join Active Pipelines Free →
                 </button>
                 <a
                   href="#pipelines"
-                  className="rounded-lg border border-blue-900 text-blue-900 hover:bg-blue-50 text-sm font-semibold px-5 py-2.5"
+                  className="rounded-lg border border-blue-900 text-blue-900 hover:bg-blue-50 text-sm font-semibold px-4 py-2.5"
                 >
                   See How Pipelines Work
                 </a>
               </div>
 
-              {/* BIGGER & PERFECTLY CENTERED LOGO */}
-              <div className="mt-6 flex justify-center md:justify-start">
+              {/* Desktop logo */}
+              <div className="hidden md:flex mt-6 justify-start">
                 <img
                   src="/ypropel-logo.png"
                   alt="YPropel"
-                  className="h-24 w-auto md:h-28 lg:h-32"
+                  className="h-24 w-auto lg:h-28"
                 />
               </div>
             </div>
 
-            {/* RIGHT SIDE – Auth Card */}
-            <div className="mt-8 md:mt-0 md:flex md:justify-end">
+            {/* Desktop RIGHT SIDE – Auth Card */}
+            <div className="hidden md:flex md:justify-end md:w-full">
               <div className="bg-white rounded-xl shadow-lg border border-gray-100 p-5 w-full md:w-[350px]">
                 {renderAuthCard()}
               </div>
