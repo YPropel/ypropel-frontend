@@ -1,8 +1,11 @@
+/* eslint-disable @next/next/no-img-element */
 import { apiFetch } from "../apiClient"; // Adjust path as needed
 import Link from "next/link";
 import { useRouter } from "next/router";
 import { useEffect, useState } from "react";
 import {
+  FaBars,
+  FaTimes,
   FaHome,
   FaNewspaper,
   FaBriefcase,
@@ -82,6 +85,7 @@ export default function Sidebar() {
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [userId, setUserId] = useState<string | null>(null);
   const [checkingCompany, setCheckingCompany] = useState(false);
+  const [mobileOpen, setMobileOpen] = useState(false);
 
   const fetchProfile = async (id: string | null) => {
     if (!id) {
@@ -174,6 +178,11 @@ export default function Sidebar() {
     };
   }, [userId]);
 
+  // Close mobile drawer automatically on route changes
+  useEffect(() => {
+    setMobileOpen(false);
+  }, [router.asPath]);
+
   const handleViewCompanyProfile = async () => {
     if (checkingCompany) return;
 
@@ -181,6 +190,7 @@ export default function Sidebar() {
     const currentUserId = userId || localStorage.getItem("userId");
 
     if (!token || !currentUserId) {
+      setMobileOpen(false);
       router.push("/CreateCompany");
       return;
     }
@@ -200,6 +210,7 @@ export default function Sidebar() {
         if (checkRes.ok) {
           const comp = await checkRes.json();
           if (comp?.id && String(comp.user_id) === String(currentUserId)) {
+            setMobileOpen(false);
             router.push(`/company/${comp.id}`);
             return;
           }
@@ -220,6 +231,7 @@ export default function Sidebar() {
           );
           if (myCompany?.id) {
             localStorage.setItem("companyId", String(myCompany.id));
+            setMobileOpen(false);
             router.push(`/company/${myCompany.id}`);
             return;
           }
@@ -227,16 +239,18 @@ export default function Sidebar() {
       }
 
       // 3. No company found for this user -> go to CreateCompany
+      setMobileOpen(false);
       router.push("/CreateCompany");
     } catch {
+      setMobileOpen(false);
       router.push("/CreateCompany");
     } finally {
       setCheckingCompany(false);
     }
   };
 
-  return (
-    <aside className="w-64 p-4 bg-white border-r border-gray-200 min-h-screen">
+  const renderSidebarContent = () => (
+    <>
       {/* Profile badge */}
       {profile && (
         <div className="border border-gray-300 rounded-lg p-4 mb-6 bg-gray-50 text-center shadow-sm">
@@ -258,7 +272,12 @@ export default function Sidebar() {
           <p className="text-xs" style={{ color: navyColor }}>
             {profile.experience_level || "Student"}
           </p>
-          <Link href="/profile" className="text-xs underline hover:text-blue-800" style={{ color: navyColor }}>
+          <Link
+            href="/profile"
+            onClick={() => setMobileOpen(false)}
+            className="text-xs underline hover:text-blue-800"
+            style={{ color: navyColor }}
+          >
             Edit Profile
           </Link>
         </div>
@@ -289,6 +308,7 @@ export default function Sidebar() {
                 ) : (
                   <Link
                     href={item.href || "/"}
+                    onClick={() => setMobileOpen(false)}
                     className="flex items-center gap-2 hover:underline"
                     style={{ color: navyColor }}
                   >
@@ -304,14 +324,22 @@ export default function Sidebar() {
 
       {/* About Us */}
       <div className="border border-gray-300 rounded p-3 text-gray-600 text-xs max-w-[90%] mx-auto mb-2">
-        <Link href="/about" className="hover:underline">
+        <Link
+          href="/about"
+          onClick={() => setMobileOpen(false)}
+          className="hover:underline"
+        >
           About Us
         </Link>
       </div>
 
       {/* Terms */}
       <div className="border border-gray-300 rounded p-3 text-gray-600 text-xs max-w-[90%] mx-auto mb-6">
-        <Link href="/terms" className="hover:underline">
+        <Link
+          href="/terms"
+          onClick={() => setMobileOpen(false)}
+          className="hover:underline"
+        >
           Terms of Use
         </Link>
       </div>
@@ -319,11 +347,66 @@ export default function Sidebar() {
       {/* Contact */}
       <div className="border border-gray-300 rounded p-3 text-gray-600 text-xs max-w-[90%] mx-auto">
         Contact Us at{" "}
-        <a href="mailto:ypropel@ypropel.com" className="underline hover:text-blue-700">
+        <a
+          href="mailto:ypropel@ypropel.com"
+          className="underline hover:text-blue-700"
+        >
           ypropel@ypropel.com
         </a>
         .
       </div>
-    </aside>
+    </>
+  );
+
+  return (
+    <>
+      {/* Mobile-only floating Menu toggle button */}
+      {!mobileOpen && (
+        <button
+          type="button"
+          onClick={() => setMobileOpen(true)}
+          aria-label="Open navigation menu"
+          className="md:hidden fixed top-3 left-3 z-40 inline-flex items-center gap-1.5 rounded-lg border border-gray-200 bg-white/95 px-3 py-2 text-xs font-semibold shadow-md backdrop-blur"
+          style={{ color: navyColor }}
+        >
+          <FaBars className="text-sm" />
+          <span>Menu</span>
+        </button>
+      )}
+
+      {/* Mobile slide-over drawer */}
+      {mobileOpen && (
+        <div
+          className="md:hidden fixed inset-0 z-50 flex bg-black/50"
+          onClick={() => setMobileOpen(false)}
+        >
+          <aside
+            className="w-72 max-w-[85vw] h-full overflow-y-auto bg-white p-4 shadow-xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between pb-3 mb-4 border-b border-gray-200">
+              <span className="font-bold text-sm" style={{ color: navyColor }}>
+                YPropel Menu
+              </span>
+              <button
+                type="button"
+                onClick={() => setMobileOpen(false)}
+                aria-label="Close navigation menu"
+                className="p-1.5 rounded-lg text-gray-600 hover:bg-gray-100"
+              >
+                <FaTimes className="text-lg" />
+              </button>
+            </div>
+
+            {renderSidebarContent()}
+          </aside>
+        </div>
+      )}
+
+      {/* Desktop persistent sidebar */}
+      <aside className="hidden md:block w-64 shrink-0 p-4 bg-white border-r border-gray-200 min-h-screen">
+        {renderSidebarContent()}
+      </aside>
+    </>
   );
 }
