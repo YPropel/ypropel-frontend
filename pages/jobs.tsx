@@ -257,6 +257,11 @@ export default function JobsPage() {
   if (error) return <p className="p-4 text-red-600">Error: {error}</p>;
 
   const pageTitle = titleCase(currentType);
+  const authModalRole = authModalJob
+    ? (Array.isArray(authModalJob.categories) && authModalJob.categories[0]) ||
+      authModalJob.category ||
+      pageTitle
+    : pageTitle;
 
   return (
     <>
@@ -590,6 +595,8 @@ export default function JobsPage() {
                 } and get early alerts.`
               : "Create a free account to unlock direct apply links and early job alerts."
           }
+          pipelineRole={authModalRole}
+          jobId={authModalJob?.id ?? null}
           returnToPath={`/jobs?type=${currentType}`}
           onClose={() => setAuthModalJob(null)}
           onSuccess={() => {

@@ -59,6 +59,8 @@ type AuthModalProps = {
   initialMode?: "signup" | "login";
   contextTitle?: string;
   contextSubtitle?: string;
+  pipelineRole?: string | null;
+  jobId?: number | null;
   returnToPath?: string;
   onClose: () => void;
   onSuccess: () => void;
@@ -69,6 +71,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   initialMode = "signup",
   contextTitle = "Create a free YPropel account to apply",
   contextSubtitle = "Join free in seconds to apply to this role and get early alerts for similar openings.",
+  pipelineRole = null,
+  jobId = null,
   returnToPath = "/",
   onClose,
   onSuccess,
@@ -92,6 +96,12 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const [resendMessage, setResendMessage] = useState<string | null>(null);
   const [signUpError, setSignUpError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+
+  const normalizedRole =
+    typeof pipelineRole === "string" && pipelineRole.trim()
+      ? pipelineRole.trim()
+      : null;
+  const roleLabel = normalizedRole || "similar roles";
 
   useEffect(() => {
     if (isOpen) {
@@ -140,7 +150,11 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         const res = await apiFetch("/auth/google-login", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ tokenId: idToken }),
+          body: JSON.stringify({
+            tokenId: idToken,
+            pipelineRole: mode === "signup" ? normalizedRole : null,
+            jobId: mode === "signup" ? jobId : null,
+          }),
         });
         const data = await res.json().catch(() => ({}));
         if (!res.ok) {
@@ -170,7 +184,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         width: 300,
       })
     );
-  }, [isOpen, mode, verificationSent]);
+  }, [isOpen, mode, verificationSent, normalizedRole, jobId]);
 
   if (!isOpen) return null;
 
@@ -244,6 +258,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           email: signUpData.email.trim(),
           password: signUpData.password,
           experience_level: signUpData.experienceLevel,
+          pipelineRole: normalizedRole,
+          jobId,
           accountType: "member",
           redirectTo: returnToPath,
           website: honeypot,
@@ -479,6 +495,14 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   ))}
                 </select>
 
+                <div className="rounded-lg border border-blue-100 bg-blue-50/80 px-3 py-2 text-[11px] leading-relaxed text-blue-900">
+                  <strong>Heads up:</strong> Creating your free account sets{" "}
+                  <span className="font-semibold">{roleLabel}</span> as a target
+                  role, adds you to similar role pipelines, and subscribes you to
+                  email alerts for matching openings. You can customize your
+                  target roles or unsubscribe anytime.
+                </div>
+
                 <input
                   type="text"
                   value={honeypot}
@@ -499,7 +523,9 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   disabled={submitting}
                   className="w-full bg-emerald-600 hover:bg-emerald-700 text-white py-2.5 rounded-lg font-semibold text-sm transition disabled:opacity-50"
                 >
-                  {submitting ? "Creating account..." : "Create Free Account & Apply →"}
+                  {submitting
+                    ? "Creating account..."
+                    : "Create Free Account & Apply →"}
                 </button>
               </form>
             </>

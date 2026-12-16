@@ -182,7 +182,7 @@ export default function JobDetailsPage() {
               {job.salary && <span>• {job.salary}</span>}
               {(job.city || job.state || job.country) && (
                 <span>
-                  • {[job.city, job.state, job.country].filter(Boolean).join(", ")}
+- {[job.city, job.state, job.country].filter(Boolean).join(", ")}
                 </span>
               )}
               {jobCategories.length > 0 && (
@@ -190,7 +190,7 @@ export default function JobDetailsPage() {
               )}
               {job.posted_at && (
                 <span className="text-gray-500 text-sm">
-                  • Posted {new Date(job.posted_at).toLocaleDateString()}
+- Posted {new Date(job.posted_at).toLocaleDateString()}
                 </span>
               )}
             </div>
@@ -287,6 +287,8 @@ export default function JobDetailsPage() {
         contextSubtitle={`Create your free YPropel account to continue with ${
           job.company || "this employer"
         } and get early ${primaryCategory} alerts.`}
+        pipelineRole={primaryCategory}
+        jobId={job.id}
         returnToPath={jobReturnPath}
         onClose={() => setShowAuthModal(false)}
         onSuccess={() => triggerAuthenticatedApply(job)}
