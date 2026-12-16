@@ -6,6 +6,7 @@ import Link from "next/link";
 import Head from "next/head";
 import { apiFetch } from "../../apiClient";
 import { EasyApplyModal } from "../../components/EasyApplyModal";
+import { AuthModal } from "../../components/AuthModal";
 
 type Job = {
   id: number;
@@ -56,15 +57,9 @@ export default function JobDetailsPage() {
   const [job, setJob] = useState<Job | null>(null);
   const [loading, setLoading] = useState(true);
   const [isGuest, setIsGuest] = useState(false);
+  const [showAuthModal, setShowAuthModal] = useState(false);
   const [showEasyApply, setShowEasyApply] = useState(false);
   const [applied, setApplied] = useState(false);
-
-  const saveReturnTarget = (target: string) => {
-    if (typeof window === "undefined") return;
-    try {
-      sessionStorage.setItem("returnTo", target);
-    } catch {}
-  };
 
   // 1️⃣ Load the job
   useEffect(() => {
@@ -91,7 +86,7 @@ export default function JobDetailsPage() {
 
   // 2️⃣ Once job is loaded, record interest ONE time for signed-in users
   useEffect(() => {
-    if (!job) return;
+    if (!job || isGuest) return;
     if (typeof window === "undefined") return;
 
     const token = localStorage.getItem("token");
@@ -109,7 +104,7 @@ export default function JobDetailsPage() {
         console.error("Failed to record job interest:", err);
       }
     })();
-  }, [job]);
+  }, [job, isGuest]);
 
   const jobCategories = useMemo(() => getJobCategories(job), [job]);
 
@@ -127,8 +122,6 @@ export default function JobDetailsPage() {
     );
 
   const jobReturnPath = `/jobs/${job.id}`;
-  const encodedReturn = encodeURIComponent(jobReturnPath);
-  const signupHref = `/main?next=${encodedReturn}&redirect=${encodedReturn}`;
   const hasExternalUrl = Boolean(job.apply_url && job.apply_url.trim());
   const primaryCategory = jobCategories[0] || "early-career";
 
@@ -136,6 +129,29 @@ export default function JobDetailsPage() {
     typeof router.query.fromType === "string" && router.query.fromType
       ? `/jobs?type=${encodeURIComponent(router.query.fromType)}`
       : "/jobs";
+
+  const triggerAuthenticatedApply = async (targetJob: Job) => {
+    setIsGuest(false);
+    setShowAuthModal(false);
+
+    if (typeof window !== "undefined") {
+      const token = localStorage.getItem("token");
+      if (token) {
+        try {
+          await apiFetch(`/jobs/${targetJob.id}/interest`, {
+            method: "POST",
+            headers: { Authorization: `Bearer ${token}` },
+          });
+        } catch {}
+      }
+    }
+
+    if (targetJob.apply_url && targetJob.apply_url.trim()) {
+      window.open(targetJob.apply_url.trim(), "_blank", "noopener,noreferrer");
+    } else {
+      setShowEasyApply(true);
+    }
+  };
 
   return (
     <>
@@ -181,13 +197,13 @@ export default function JobDetailsPage() {
 
             <div className="mt-6 flex flex-wrap items-center gap-3">
               {isGuest ? (
-                <Link
-                  href={signupHref}
-                  onClick={() => saveReturnTarget(jobReturnPath)}
+                <button
+                  type="button"
+                  onClick={() => setShowAuthModal(true)}
                   className="inline-flex items-center rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold px-5 py-3"
                 >
                   Apply First (Free Account)
-                </Link>
+                </button>
               ) : hasExternalUrl ? (
                 <a
                   href={job.apply_url!}
@@ -245,24 +261,36 @@ export default function JobDetailsPage() {
                   Ready to apply? Unlock direct apply &amp; early {primaryCategory} alerts
                 </h2>
                 <p className="text-sm text-gray-600 max-w-lg mx-auto">
-                  Create a free YPropel account to apply directly to{" "}
+                  Create a free YPropel account right here to apply to{" "}
                   {job.company || "this company"} and get notified when fresh{" "}
                   {primaryCategory} internships and entry-level roles drop.
                 </p>
                 <div className="pt-1">
-                  <Link
-                    href={signupHref}
-                    onClick={() => saveReturnTarget(jobReturnPath)}
+                  <button
+                    type="button"
+                    onClick={() => setShowAuthModal(true)}
                     className="inline-block rounded-lg bg-emerald-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700"
                   >
                     Apply First (Free Account) →
-                  </Link>
+                  </button>
                 </div>
               </div>
             )}
           </section>
         </div>
       </main>
+
+      <AuthModal
+        isOpen={showAuthModal}
+        initialMode="signup"
+        contextTitle={`Apply to ${job.title}`}
+        contextSubtitle={`Create your free YPropel account to continue with ${
+          job.company || "this employer"
+        } and get early ${primaryCategory} alerts.`}
+        returnToPath={jobReturnPath}
+        onClose={() => setShowAuthModal(false)}
+        onSuccess={() => triggerAuthenticatedApply(job)}
+      />
 
       {showEasyApply && job && (
         <EasyApplyModal

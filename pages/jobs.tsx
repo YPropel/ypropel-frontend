@@ -5,6 +5,7 @@ import Link from "next/link";
 import Head from "next/head";
 import { apiFetch } from "../apiClient";
 import { EasyApplyModal } from "../components/EasyApplyModal";
+import { AuthModal } from "../components/AuthModal";
 
 type Job = {
   id: number;
@@ -81,6 +82,7 @@ export default function JobsPage() {
   const [isGuest, setIsGuest] = useState(false);
   const [appliedJobIds, setAppliedJobIds] = useState<number[]>([]);
   const [easyApplyJob, setEasyApplyJob] = useState<Job | null>(null);
+  const [authModalJob, setAuthModalJob] = useState<Job | null>(null);
 
   // Compute other job types for links (exclude current)
   const otherJobTypes = JOB_TYPES.filter((jt) => jt.value !== currentType);
@@ -90,13 +92,6 @@ export default function JobsPage() {
       setIsGuest(!localStorage.getItem("token"));
     }
   }, []);
-
-  const saveReturnTarget = (target: string) => {
-    if (typeof window === "undefined") return;
-    try {
-      sessionStorage.setItem("returnTo", target);
-    } catch {}
-  };
 
   // Helper: record interest when signed-in user applies from the list
   const recordInterest = async (jobId: number) => {
@@ -113,6 +108,18 @@ export default function JobsPage() {
       });
     } catch (err) {
       console.error("Failed to record job interest from list:", err);
+    }
+  };
+
+  const handleAuthenticatedJobAction = async (targetJob: Job) => {
+    setIsGuest(false);
+    setAuthModalJob(null);
+    await recordInterest(targetJob.id);
+
+    if (targetJob.apply_url && targetJob.apply_url.trim()) {
+      window.open(targetJob.apply_url.trim(), "_blank", "noopener,noreferrer");
+    } else {
+      setEasyApplyJob(targetJob);
     }
   };
 
@@ -249,8 +256,6 @@ export default function JobsPage() {
   if (!router.isReady || loading) return <p className="p-4">Loading jobs...</p>;
   if (error) return <p className="p-4 text-red-600">Error: {error}</p>;
 
-  const listReturnPath = `/jobs?type=${currentType}`;
-  const encodedListReturn = encodeURIComponent(listReturnPath);
   const pageTitle = titleCase(currentType);
 
   return (
@@ -275,13 +280,13 @@ export default function JobsPage() {
                 YPropel account to unlock direct apply links and early alerts.
               </p>
             </div>
-            <Link
-              href={`/main?next=${encodedListReturn}&redirect=${encodedListReturn}`}
-              onClick={() => saveReturnTarget(listReturnPath)}
+            <button
+              type="button"
+              onClick={() => setAuthModalJob(jobs[0] || null)}
               className="shrink-0 rounded-lg bg-emerald-600 px-4 py-2.5 text-xs font-semibold text-white hover:bg-emerald-700 text-center"
             >
               Join Free / Sign In
-            </Link>
+            </button>
           </div>
         )}
 
@@ -401,8 +406,6 @@ export default function JobsPage() {
               const jobDetailHref = `/jobs/${job.id}?fromType=${encodeURIComponent(
                 currentType
               )}`;
-              const jobReturnPath = `/jobs/${job.id}`;
-              const encodedJobReturn = encodeURIComponent(jobReturnPath);
               const hasExternalUrl = Boolean(job.apply_url && job.apply_url.trim());
               const isApplied = appliedJobIds.includes(job.id);
               const freshness = getFreshnessLabel(job.posted_at);
@@ -480,12 +483,22 @@ export default function JobsPage() {
                       >
                         {isExpanded ? "Hide Details" : "View Details"}
                       </button>
-                      <Link
-                        href={jobDetailHref}
-                        className="rounded-lg bg-emerald-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700"
-                      >
-                        {isGuest ? "Apply First" : "Open Role"}
-                      </Link>
+                      {isGuest ? (
+                        <button
+                          type="button"
+                          onClick={() => setAuthModalJob(job)}
+                          className="rounded-lg bg-emerald-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700"
+                        >
+                          Apply First
+                        </button>
+                      ) : (
+                        <Link
+                          href={jobDetailHref}
+                          className="rounded-lg bg-emerald-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700"
+                        >
+                          Open Role
+                        </Link>
+                      )}
                     </div>
                   </div>
 
@@ -515,13 +528,13 @@ export default function JobsPage() {
                             Create a free account to apply directly &amp; get
                             early alerts for <strong>{job.company}</strong>.
                           </span>
-                          <Link
-                            href={`/main?next=${encodedJobReturn}&redirect=${encodedJobReturn}`}
-                            onClick={() => saveReturnTarget(jobReturnPath)}
+                          <button
+                            type="button"
+                            onClick={() => setAuthModalJob(job)}
                             className="shrink-0 rounded-md bg-emerald-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700 text-center"
                           >
                             Apply First (Free Account) →
-                          </Link>
+                          </button>
                         </div>
                       ) : hasExternalUrl ? (
                         <a
@@ -561,6 +574,33 @@ export default function JobsPage() {
             })}
           </ul>
         )}
+
+        <AuthModal
+          isOpen={Boolean(authModalJob)}
+          initialMode="signup"
+          contextTitle={
+            authModalJob
+              ? `Apply to ${authModalJob.title}`
+              : "Create your free YPropel account"
+          }
+          contextSubtitle={
+            authModalJob
+              ? `Sign up or log in right here to apply to ${
+                  authModalJob.company || "this role"
+                } and get early alerts.`
+              : "Create a free account to unlock direct apply links and early job alerts."
+          }
+          returnToPath={`/jobs?type=${currentType}`}
+          onClose={() => setAuthModalJob(null)}
+          onSuccess={() => {
+            if (authModalJob) {
+              handleAuthenticatedJobAction(authModalJob);
+            } else {
+              setIsGuest(false);
+              setAuthModalJob(null);
+            }
+          }}
+        />
 
         {easyApplyJob && (
           <EasyApplyModal
