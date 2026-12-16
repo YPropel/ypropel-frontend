@@ -144,7 +144,10 @@ export default function JobDetailsPage() {
     );
 
   const jobReturnPath = `/jobs/${job.id}`;
+  const encodedReturn = encodeURIComponent(jobReturnPath);
+  const signupHref = `/main?next=${encodedReturn}&redirect=${encodedReturn}`;
   const hasExternalUrl = Boolean(job.apply_url && job.apply_url.trim());
+  const primaryCategory = jobCategories[0] || "early-career";
 
   return (
     <>
@@ -188,11 +191,11 @@ export default function JobDetailsPage() {
             <div className="mt-6 flex flex-wrap items-center gap-3">
               {isGuest ? (
                 <Link
-                  href={`/main?next=${jobReturnPath}&redirect=${jobReturnPath}`}
+                  href={signupHref}
                   onClick={() => saveReturnTarget(jobReturnPath)}
                   className="inline-flex items-center rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold px-5 py-3"
                 >
-                  Sign Up Free to Apply
+                  Apply First (Free Account)
                 </Link>
               ) : hasExternalUrl ? (
                 <a
@@ -238,23 +241,22 @@ export default function JobDetailsPage() {
 
                 <div className="rounded-xl border border-blue-200 bg-gradient-to-br from-blue-50 to-emerald-50 p-6 text-center space-y-3">
                   <p className="text-xs font-semibold uppercase tracking-wide text-emerald-700">
-                    Free Member Preview
+                    Free First-Mover Access
                   </p>
                   <h2 className="text-lg font-bold text-blue-900">
-                    Create a free YPropel account to view full requirements &amp; apply
+                    Unlock full requirements, direct apply &amp; early {primaryCategory} alerts
                   </h2>
                   <p className="text-sm text-gray-600 max-w-lg mx-auto">
-                    Join 7,600+ students and early-career professionals to unlock
-                    direct application links, full role details, and employer
-                    pipeline matching.
+                    Create a free YPropel account to view the full role details and get
+                    notified when fresh {primaryCategory} internships and entry-level roles drop.
                   </p>
                   <div className="pt-1">
                     <Link
-                      href={`/main?next=${jobReturnPath}&redirect=${jobReturnPath}`}
+                      href={signupHref}
                       onClick={() => saveReturnTarget(jobReturnPath)}
                       className="inline-block rounded-lg bg-emerald-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700"
                     >
-                      Sign Up Free to Apply →
+                      Apply First (Free Account) →
                     </Link>
                   </div>
                 </div>

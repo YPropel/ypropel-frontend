@@ -1,6 +1,6 @@
 /* pages/jobs/[id].tsx */
 /* eslint-disable @next/next/no-img-element */
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/router";
 import Link from "next/link";
 import Head from "next/head";
@@ -21,8 +21,46 @@ type Job = {
   state?: string;
   city?: string;
   category?: string;
-  categories?: string[];
+  categories?: string[] | string | null;
 };
+
+function getJobCategories(job: Job | null): string[] {
+  if (!job) return [];
+  const rawList: string[] = [];
+
+  if (Array.isArray(job.categories)) {
+    for (const item of job.categories) {
+      const val = String(item || "").trim();
+      if (val) rawList.push(val);
+    }
+  } else if (typeof job.categories === "string" && job.categories.trim()) {
+    for (const part of job.categories.split(",")) {
+      const val = part.trim();
+      if (val) rawList.push(val);
+    }
+  }
+
+  if (rawList.length === 0 && job.category && String(job.category).trim()) {
+    for (const part of String(job.category).split(",")) {
+      const val = part.trim();
+      if (val) rawList.push(val);
+    }
+  }
+
+  return Array.from(new Set(rawList));
+}
+
+function getPreviewDescription(text?: string, maxLength = 380) {
+  const clean = (text || "").trim();
+  if (!clean) return { preview: "", isTruncated: false };
+  if (clean.length <= maxLength) {
+    return { preview: clean, isTruncated: false };
+  }
+  const cut = clean.slice(0, maxLength);
+  const lastSpace = cut.lastIndexOf(" ");
+  const safeCut = lastSpace > 200 ? cut.slice(0, lastSpace) : cut;
+  return { preview: `${safeCut}...`, isTruncated: true };
+}
 
 export default function JobDetailsPage() {
   const router = useRouter();
@@ -30,9 +68,8 @@ export default function JobDetailsPage() {
   const [job, setJob] = useState<Job | null>(null);
   const [loading, setLoading] = useState(true);
   const [isGuest, setIsGuest] = useState(false);
-  const [easyApplyJob, setEasyApplyJob] = useState<Job | null>(null);
-  const [appliedJobIds, setAppliedJobIds] = useState<number[]>([]);
-  const [appliedBanner, setAppliedBanner] = useState(false);
+  const [showEasyApply, setShowEasyApply] = useState(false);
+  const [applied, setApplied] = useState(false);
 
   const saveReturnTarget = (target: string) => {
     if (typeof window === "undefined") return;
@@ -86,6 +123,13 @@ export default function JobDetailsPage() {
     })();
   }, [job]);
 
+  const { preview: descriptionPreview, isTruncated } = useMemo(
+    () => getPreviewDescription(job?.description),
+    [job?.description]
+  );
+
+  const jobCategories = useMemo(() => getJobCategories(job), [job]);
+
   if (loading)
     return (
       <div className="min-h-screen grid place-items-center text-gray-500">
@@ -100,15 +144,15 @@ export default function JobDetailsPage() {
     );
 
   const jobReturnPath = `/jobs/${job.id}`;
-  const hasExternalApplyUrl =
-    typeof job.apply_url === "string" && job.apply_url.trim().length > 0;
-  const isApplied = appliedJobIds.includes(job.id);
-  const jobCategories =
-    Array.isArray(job.categories) && job.categories.length > 0
-      ? job.categories
-      : job.category
-      ? [job.category]
-      : [];
+  const encodedReturn = encodeURIComponent(jobReturnPath);
+  const signupHref = `/main?next=${encodedReturn}&redirect=${encodedReturn}`;
+  const hasExternalUrl = Boolean(job.apply_url && job.apply_url.trim());
+  const primaryCategory = jobCategories[0] || "early-career";
+
+  const backToJobsHref =
+    typeof router.query.fromType === "string" && router.query.fromType
+      ? `/jobs?type=${encodeURIComponent(router.query.fromType)}`
+      : "/jobs";
 
   return (
     <>
@@ -123,7 +167,10 @@ export default function JobDetailsPage() {
       <main className="min-h-screen bg-gray-50">
         <div className="mx-auto max-w-4xl px-4 py-8">
           <div className="mb-6">
-            <Link href="/jobs" className="text-sm text-blue-700 hover:underline">
+            <Link
+              href={backToJobsHref}
+              className="text-sm text-blue-700 hover:underline"
+            >
               ← Back to jobs
             </Link>
           </div>
@@ -149,97 +196,112 @@ export default function JobDetailsPage() {
               )}
             </div>
 
-            {appliedBanner && (
-              <div className="mt-4 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-sm font-medium text-emerald-900">
-                Application submitted! Your resume and note have been sent to{" "}
-                {job.company || "the hiring team"} on YPropel.
-              </div>
-            )}
-
             <div className="mt-6 flex flex-wrap items-center gap-3">
               {isGuest ? (
                 <Link
-                  href={`/main?next=${jobReturnPath}&redirect=${jobReturnPath}`}
+                  href={signupHref}
                   onClick={() => saveReturnTarget(jobReturnPath)}
                   className="inline-flex items-center rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold px-5 py-3"
                 >
-                  Apply
+                  Apply First (Free Account)
                 </Link>
-              ) : isApplied ? (
-                <span className="inline-flex items-center rounded-lg bg-emerald-100 text-emerald-900 border border-emerald-300 font-semibold px-5 py-3">
-                  Applied ✓
+              ) : hasExternalUrl ? (
+                <a
+                  href={job.apply_url!}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold px-5 py-3"
+                >
+                  Apply Now
+                </a>
+              ) : applied ? (
+                <span className="inline-flex items-center rounded-lg bg-emerald-100 text-emerald-800 font-semibold px-5 py-3">
+                  Application Submitted ✓
                 </span>
-              ) : hasExternalApplyUrl ? (
-                <>
-                  <a
-                    href={job.apply_url!}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold px-5 py-3"
-                  >
-                    Apply Now
-                  </a>
-                  <button
-                    type="button"
-                    onClick={() => setEasyApplyJob(job)}
-                    className="inline-flex items-center rounded-lg border border-emerald-600 text-emerald-700 hover:bg-emerald-50 font-semibold px-5 py-3"
-                  >
-                    Easy Apply on YPropel
-                  </button>
-                </>
               ) : (
                 <button
                   type="button"
-                  onClick={() => setEasyApplyJob(job)}
+                  onClick={() => setShowEasyApply(true)}
                   className="inline-flex items-center rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold px-5 py-3"
                 >
-                  Easy Apply
+                  Easy Apply on YPropel
                 </button>
               )}
             </div>
           </header>
 
           <section className="mt-6 bg-white border rounded-xl p-6 shadow-sm space-y-6">
-            {job.description && (
-              <div>
-                <h2 className="font-semibold text-blue-900 mb-2">
-                  Description
-                </h2>
-                <p className="whitespace-pre-line text-gray-800">
-                  {job.description}
-                </p>
+            {isGuest ? (
+              <div className="space-y-4">
+                {descriptionPreview && (
+                  <div className="relative">
+                    <h2 className="font-semibold text-blue-900 mb-2">
+                      Role Overview
+                    </h2>
+                    <p className="whitespace-pre-line text-gray-800">
+                      {descriptionPreview}
+                    </p>
+                    {(isTruncated || job.requirements) && (
+                      <div className="pointer-events-none absolute inset-x-0 bottom-0 h-14 bg-gradient-to-t from-white to-transparent" />
+                    )}
+                  </div>
+                )}
+
+                <div className="rounded-xl border border-blue-200 bg-gradient-to-br from-blue-50 to-emerald-50 p-6 text-center space-y-3">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-emerald-700">
+                    Free First-Mover Access
+                  </p>
+                  <h2 className="text-lg font-bold text-blue-900">
+                    Unlock full requirements, direct apply &amp; early {primaryCategory} alerts
+                  </h2>
+                  <p className="text-sm text-gray-600 max-w-lg mx-auto">
+                    Create a free YPropel account to view the full role details and get
+                    notified when fresh {primaryCategory} internships and entry-level roles drop.
+                  </p>
+                  <div className="pt-1">
+                    <Link
+                      href={signupHref}
+                      onClick={() => saveReturnTarget(jobReturnPath)}
+                      className="inline-block rounded-lg bg-emerald-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700"
+                    >
+                      Apply First (Free Account) →
+                    </Link>
+                  </div>
+                </div>
               </div>
-            )}
-            {job.requirements && (
-              <div>
-                <h2 className="font-semibold text-blue-900 mb-2">
-                  Requirements
-                </h2>
-                <p className="whitespace-pre-line text-gray-800">
-                  {job.requirements}
-                </p>
-              </div>
+            ) : (
+              <>
+                {job.description && (
+                  <div>
+                    <h2 className="font-semibold text-blue-900 mb-2">
+                      Description
+                    </h2>
+                    <p className="whitespace-pre-line text-gray-800">
+                      {job.description}
+                    </p>
+                  </div>
+                )}
+                {job.requirements && (
+                  <div>
+                    <h2 className="font-semibold text-blue-900 mb-2">
+                      Requirements
+                    </h2>
+                    <p className="whitespace-pre-line text-gray-800">
+                      {job.requirements}
+                    </p>
+                  </div>
+                )}
+              </>
             )}
           </section>
         </div>
       </main>
 
-      {easyApplyJob && (
+      {showEasyApply && job && (
         <EasyApplyModal
-          job={{
-            id: easyApplyJob.id,
-            title: easyApplyJob.title,
-            company: easyApplyJob.company,
-            category: easyApplyJob.categories?.[0] || easyApplyJob.category,
-          }}
-          editProfilePath="/profile"
-          onClose={() => setEasyApplyJob(null)}
-          onApplied={(appliedId) => {
-            setAppliedJobIds((prev) =>
-              prev.includes(appliedId) ? prev : [...prev, appliedId]
-            );
-            setAppliedBanner(true);
-          }}
+          job={job}
+          onClose={() => setShowEasyApply(false)}
+          onApplied={() => setApplied(true)}
         />
       )}
     </>
