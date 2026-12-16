@@ -1,3 +1,4 @@
+/* pages/jobs.tsx */
 import React, { useEffect, useState } from "react";
 import { useRouter } from "next/router";
 import Link from "next/link";
@@ -30,19 +31,9 @@ const JOB_TYPES = [
 
 const LOCATION_OPTIONS = ["Remote", "Onsite", "Hybrid"];
 
-function getPreviewDescription(text?: string, maxLength = 300) {
-  const clean = (text || "").trim();
-  if (!clean) return { preview: "", isTruncated: false };
-  if (clean.length <= maxLength) {
-    return { preview: clean, isTruncated: false };
-  }
-  const cut = clean.slice(0, maxLength);
-  const lastSpace = cut.lastIndexOf(" ");
-  const safeCut = lastSpace > 160 ? cut.slice(0, lastSpace) : cut;
-  return { preview: `${safeCut}...`, isTruncated: true };
-}
-
-function getFreshnessLabel(postedAt?: string): { text: string; isFresh: boolean } | null {
+function getFreshnessLabel(
+  postedAt?: string
+): { text: string; isFresh: boolean } | null {
   if (!postedAt) return null;
   const postedMs = new Date(postedAt).getTime();
   if (Number.isNaN(postedMs)) return null;
@@ -76,7 +67,9 @@ export default function JobsPage() {
   const [location, setLocation] = useState<string>("");
 
   // State, country, city, category options
-  const [states, setStates] = useState<{ name: string; abbreviation: string }[]>([]);
+  const [states, setStates] = useState<{ name: string; abbreviation: string }[]>(
+    []
+  );
   const [countries, setCountries] = useState<string[]>([]);
   const [cities, setCities] = useState<string[]>([]);
   const [categories, setCategories] = useState<string[]>([]);
@@ -164,7 +157,9 @@ export default function JobsPage() {
 
     async function fetchStates() {
       try {
-        const res = await apiFetch(`/us-states?country=${encodeURIComponent(country)}`);
+        const res = await apiFetch(
+          `/us-states?country=${encodeURIComponent(country)}`
+        );
         if (!res.ok) throw new Error("Failed to fetch states");
         const data = await res.json();
         setStates(data);
@@ -186,7 +181,9 @@ export default function JobsPage() {
 
     async function fetchCities() {
       try {
-        const res = await apiFetch(`/us-cities?state=${encodeURIComponent(state)}`);
+        const res = await apiFetch(
+          `/us-cities?state=${encodeURIComponent(state)}`
+        );
         if (!res.ok) throw new Error("Failed to fetch cities");
         const data = await res.json();
         setCities(data);
@@ -232,7 +229,15 @@ export default function JobsPage() {
         setError(err.message);
         setLoading(false);
       });
-  }, [router.isReady, router.query.type, country, state, city, category, location]);
+  }, [
+    router.isReady,
+    router.query.type,
+    country,
+    state,
+    city,
+    category,
+    location,
+  ]);
 
   const titleCase = (str: string) => {
     if (str === "internship") return "Internships";
@@ -267,8 +272,7 @@ export default function JobsPage() {
               </p>
               <p className="text-xs text-gray-700 mt-0.5">
                 Pulled daily directly from company career portals. Create a free
-                YPropel account to unlock full role requirements, direct apply
-                links, and early alerts.
+                YPropel account to unlock direct apply links and early alerts.
               </p>
             </div>
             <Link
@@ -394,8 +398,6 @@ export default function JobsPage() {
           <ul>
             {jobs.map((job) => {
               const isExpanded = expandedJobId === job.id;
-              const { preview: descriptionPreview, isTruncated } =
-                getPreviewDescription(job.description);
               const jobDetailHref = `/jobs/${job.id}?fromType=${encodeURIComponent(
                 currentType
               )}`;
@@ -489,88 +491,68 @@ export default function JobsPage() {
 
                   {isExpanded && (
                     <div className="mt-4 border-t pt-4 text-gray-700">
-                      {isGuest ? (
-                        <div className="space-y-3">
-                          {descriptionPreview && (
-                            <div className="relative">
-                              <h3 className="font-semibold text-blue-900 mb-1 text-sm">
-                                Role Overview
-                              </h3>
-                              <p className="whitespace-pre-line text-sm">
-                                {descriptionPreview}
-                              </p>
-                              {(isTruncated || job.requirements) && (
-                                <div className="pointer-events-none absolute inset-x-0 bottom-0 h-10 bg-gradient-to-t from-white to-transparent" />
-                              )}
-                            </div>
-                          )}
-                          <div className="rounded-lg border border-blue-100 bg-blue-50 px-4 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-                            <span className="text-xs font-medium text-blue-900">
-                              Create a free account to unlock full requirements,
-                              direct apply &amp; early alerts for{" "}
-                              <strong>{job.company}</strong>.
-                            </span>
-                            <Link
-                              href={`/main?next=${encodedJobReturn}&redirect=${encodedJobReturn}`}
-                              onClick={() => saveReturnTarget(jobReturnPath)}
-                              className="shrink-0 rounded-md bg-emerald-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700 text-center"
-                            >
-                              Apply First (Free Account) →
-                            </Link>
-                          </div>
-                        </div>
-                      ) : (
+                      {job.description && (
                         <>
-                          {job.description && (
-                            <>
-                              <h3 className="font-semibold mb-1">Description</h3>
-                              <p className="whitespace-pre-line mb-3">
-                                {job.description}
-                              </p>
-                            </>
-                          )}
-
-                          {job.requirements && (
-                            <>
-                              <h3 className="font-semibold mb-1">Requirements</h3>
-                              <p className="whitespace-pre-line mb-3">
-                                {job.requirements}
-                              </p>
-                            </>
-                          )}
-
-                          {hasExternalUrl ? (
-                            <a
-                              href={job.apply_url!}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              onClick={async (e) => {
-                                e.preventDefault();
-                                await recordInterest(job.id);
-                                window.open(
-                                  job.apply_url!,
-                                  "_blank",
-                                  "noopener,noreferrer"
-                                );
-                              }}
-                              className="inline-block bg-blue-600 text-white px-4 py-2 rounded hover:bg-blue-700 transition"
-                            >
-                              Apply Now
-                            </a>
-                          ) : isApplied ? (
-                            <span className="inline-block rounded bg-emerald-100 px-4 py-2 text-sm font-semibold text-emerald-800">
-                              Applied ✓
-                            </span>
-                          ) : (
-                            <button
-                              type="button"
-                              onClick={() => setEasyApplyJob(job)}
-                              className="inline-block bg-emerald-600 text-white px-4 py-2 rounded hover:bg-emerald-700 transition font-medium"
-                            >
-                              Easy Apply on YPropel
-                            </button>
-                          )}
+                          <h3 className="font-semibold mb-1">Description</h3>
+                          <p className="whitespace-pre-line mb-3">
+                            {job.description}
+                          </p>
                         </>
+                      )}
+
+                      {job.requirements && (
+                        <>
+                          <h3 className="font-semibold mb-1">Requirements</h3>
+                          <p className="whitespace-pre-line mb-3">
+                            {job.requirements}
+                          </p>
+                        </>
+                      )}
+
+                      {isGuest ? (
+                        <div className="rounded-lg border border-blue-100 bg-blue-50 px-4 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+                          <span className="text-xs font-medium text-blue-900">
+                            Create a free account to apply directly &amp; get
+                            early alerts for <strong>{job.company}</strong>.
+                          </span>
+                          <Link
+                            href={`/main?next=${encodedJobReturn}&redirect=${encodedJobReturn}`}
+                            onClick={() => saveReturnTarget(jobReturnPath)}
+                            className="shrink-0 rounded-md bg-emerald-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700 text-center"
+                          >
+                            Apply First (Free Account) →
+                          </Link>
+                        </div>
+                      ) : hasExternalUrl ? (
+                        <a
+                          href={job.apply_url!}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          onClick={async (e) => {
+                            e.preventDefault();
+                            await recordInterest(job.id);
+                            window.open(
+                              job.apply_url!,
+                              "_blank",
+                              "noopener,noreferrer"
+                            );
+                          }}
+                          className="inline-block bg-blue-600 text-white px-4 py-2 rounded hover:bg-blue-700 transition"
+                        >
+                          Apply Now
+                        </a>
+                      ) : isApplied ? (
+                        <span className="inline-block rounded bg-emerald-100 px-4 py-2 text-sm font-semibold text-emerald-800">
+                          Applied ✓
+                        </span>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setEasyApplyJob(job)}
+                          className="inline-block bg-emerald-600 text-white px-4 py-2 rounded hover:bg-emerald-700 transition font-medium"
+                        >
+                          Easy Apply on YPropel
+                        </button>
                       )}
                     </div>
                   )}
