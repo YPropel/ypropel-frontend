@@ -5,6 +5,7 @@ import { useRouter } from "next/router";
 const adminPages = [
   { label: "Articles", href: "/admin/articles" },
   { label: "Import Jobs", href: "/admin/import-jobs" },
+  { label: "Company Career Page Import", href: "/admin/company-job-import" },
   { label: "News", href: "/admin/news" },
   { label: "Job Fairs", href: "/admin/job-fairs" },
   { label: "Mini-Courses", href: "/admin/mini-courses" },
@@ -40,8 +41,8 @@ export default function MainAdminPage() {
       <ul className="space-y-4 text-lg">
         {adminPages.map(({ label, href }) => (
           <li key={href}>
-            <Link href={href}>
-              <a className="text-blue-700 hover:underline">{label}</a>
+            <Link href={href} className="text-blue-700 hover:underline">
+              {label}
             </Link>
           </li>
         ))}
