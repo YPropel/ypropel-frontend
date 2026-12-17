@@ -1079,7 +1079,7 @@ const hourlySample = getCategoryJobs(hourly, 6);
         </div>
       )}
 
-     {/* 1. Jobs FIRST – Entry-Level, Internships, and Part-Time / Student Gigs */}
+    {/* 1. Jobs FIRST – Entry-Level, Internships, and Part-Time / Student Gigs */}
       <section id="jobs" className="bg-white border-t border-b border-gray-100">
         <div className="mx-auto max-w-6xl px-4 py-6 md:py-8 space-y-4">
           {loadingContent && (
@@ -1090,15 +1090,16 @@ const hourlySample = getCategoryJobs(hourly, 6);
           <div className="space-y-4">
             {/* Entry-level block – light blue (ON TOP) */}
             <div className="rounded-xl bg-blue-50/80 p-4">
-              <div className="flex items-center justify-between mb-3">
+              <div className="mb-3">
                 <h3 className="text-sm font-semibold text-blue-900">
                   Entry-level roles (0–5 yrs)
                 </h3>
-                <span className="text-[11px] font-medium text-blue-700 md:hidden">
-                  Swipe →
-                </span>
+                <p className="text-xs text-blue-800/80">
+                  Active · Direct from company career sites, before other job
+                  boards
+                </p>
               </div>
-              <div className="flex overflow-x-auto gap-3 pb-2 snap-x snap-mandatory md:grid md:grid-cols-3 md:overflow-visible md:pb-0">
+              <div className="grid gap-3 md:grid-cols-3">
                 {entryLevelSample.slice(0, 6).map((job, idx) => {
                   const title =
                     job.title || job.position_name || "Entry-level role";
@@ -1113,7 +1114,7 @@ const hourlySample = getCategoryJobs(hourly, 6);
                   return (
                     <div
                       key={`entry-${job.id}-${idx}`}
-                      className="min-w-[82%] snap-start md:min-w-0 rounded-lg border border-blue-100 bg-white p-3 flex flex-col"
+                      className="rounded-lg border border-blue-100 bg-white p-3 flex flex-col"
                     >
                       <div className="text-xs font-semibold inline-flex items-center px-2 py-0.5 rounded-full bg-blue-100 text-blue-800 self-start">
                         Entry-level
@@ -1149,7 +1150,7 @@ const hourlySample = getCategoryJobs(hourly, 6);
                   </p>
                 )}
               </div>
-              <div className="mt-2.5 flex justify-end">
+              <div className="mt-3 flex justify-end">
                 <a
                   href="/jobs?type=entry"
                   className="text-xs sm:text-sm font-semibold text-blue-900 hover:text-blue-700 hover:underline"
@@ -1161,15 +1162,16 @@ const hourlySample = getCategoryJobs(hourly, 6);
 
             {/* Internships block – light green */}
             <div className="rounded-xl bg-emerald-50/80 p-4">
-              <div className="flex items-center justify-between mb-3">
+              <div className="mb-3">
                 <h3 className="text-sm font-semibold text-emerald-900">
                   Internships
                 </h3>
-                <span className="text-[11px] font-medium text-emerald-700 md:hidden">
-                  Swipe →
-                </span>
+                <p className="text-xs text-emerald-800/80">
+                  Active · Direct from company career sites, before other job
+                  boards
+                </p>
               </div>
-              <div className="flex overflow-x-auto gap-3 pb-2 snap-x snap-mandatory md:grid md:grid-cols-3 md:overflow-visible md:pb-0">
+              <div className="grid gap-3 md:grid-cols-3">
                 {internshipSample.slice(0, 6).map((job, idx) => {
                   const title =
                     job.title || job.position_name || "Internship opportunity";
@@ -1184,7 +1186,7 @@ const hourlySample = getCategoryJobs(hourly, 6);
                   return (
                     <div
                       key={`intern-${job.id}-${idx}`}
-                      className="min-w-[82%] snap-start md:min-w-0 rounded-lg border border-emerald-100 bg-white p-3 flex flex-col"
+                      className="rounded-lg border border-emerald-100 bg-white p-3 flex flex-col"
                     >
                       <div className="text-xs font-semibold inline-flex items-center px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 self-start">
                         Internship
@@ -1219,7 +1221,7 @@ const hourlySample = getCategoryJobs(hourly, 6);
                   </p>
                 )}
               </div>
-              <div className="mt-2.5 flex justify-end">
+              <div className="mt-3 flex justify-end">
                 <a
                   href="/jobs?type=internship"
                   className="text-xs sm:text-sm font-semibold text-emerald-800 hover:text-emerald-600 hover:underline"
@@ -1231,15 +1233,16 @@ const hourlySample = getCategoryJobs(hourly, 6);
 
             {/* Hourly & Student Gigs block – light amber */}
             <div className="rounded-xl bg-amber-50/80 p-4">
-              <div className="flex items-center justify-between mb-3">
+              <div className="mb-3">
                 <h3 className="text-sm font-semibold text-amber-900">
                   Part-time &amp; hourly gigs (High School &amp; College)
                 </h3>
-                <span className="text-[11px] font-medium text-amber-700 md:hidden">
-                  Swipe →
-                </span>
+                <p className="text-xs text-amber-800/80">
+                  Active · Direct from company career sites, before other job
+                  boards
+                </p>
               </div>
-              <div className="flex overflow-x-auto gap-3 pb-2 snap-x snap-mandatory md:grid md:grid-cols-3 md:overflow-visible md:pb-0">
+              <div className="grid gap-3 md:grid-cols-3">
                 {hourlySample.slice(0, 6).map((job, idx) => {
                   const title =
                     job.title ||
@@ -1256,7 +1259,7 @@ const hourlySample = getCategoryJobs(hourly, 6);
                   return (
                     <div
                       key={`hourly-${job.id}-${idx}`}
-                      className="min-w-[82%] snap-start md:min-w-0 rounded-lg border border-amber-100 bg-white p-3 flex flex-col"
+                      className="rounded-lg border border-amber-100 bg-white p-3 flex flex-col"
                     >
                       <div className="text-xs font-semibold inline-flex items-center px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 self-start">
                         Part-Time / Student Gig
@@ -1291,7 +1294,7 @@ const hourlySample = getCategoryJobs(hourly, 6);
                   </p>
                 )}
               </div>
-              <div className="mt-2.5 flex justify-end">
+              <div className="mt-3 flex justify-end">
                 <a
                   href="/jobs?type=hourly"
                   className="text-xs sm:text-sm font-semibold text-amber-900 hover:text-amber-700 hover:underline"
