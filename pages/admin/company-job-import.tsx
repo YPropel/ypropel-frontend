@@ -6,6 +6,7 @@ type Summary = { added: number; closed: number; failed: string[]; preview: strin
 export default function CompanyJobImportPage() {
   const [running, setRunning] = useState(false);
   const [mode, setMode] = useState<"early" | "hourly">("early");
+  const [maxDays, setMaxDays] = useState(1);
   const [message, setMessage] = useState("");
   const [summary, setSummary] = useState<Summary | null>(null);
 
@@ -22,7 +23,7 @@ export default function CompanyJobImportPage() {
       const res = await apiFetch("/admin/jobs/company-import", {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ dryRun, mode }),
+        body: JSON.stringify({ dryRun, mode, maxDays }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
@@ -51,6 +52,16 @@ export default function CompanyJobImportPage() {
           onChange={(e) => { setMode(e.target.value as "early" | "hourly"); setSummary(null); setMessage(""); }}>
           <option value="early">Internships and entry level</option>
           <option value="hourly">Hourly and part-time</option>
+        </select>
+      </label>
+      <label className="block mb-4">
+        <span className="font-medium mr-2">Posted</span>
+        <select value={maxDays} disabled={running} className="border rounded px-2 py-1"
+          onChange={(e) => { setMaxDays(Number(e.target.value)); setSummary(null); setMessage(""); }}>
+          <option value={1}>In the last day</option>
+          <option value={2}>In the last 2 days</option>
+          <option value={7}>In the last 7 days</option>
+          <option value={0}>Any time</option>
         </select>
       </label>
       <div className="flex gap-3 mb-4">
