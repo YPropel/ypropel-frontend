@@ -23,29 +23,28 @@ interface LandingPageProps {
 const GOOGLE_CLIENT_ID =
   "914673158285-2kvn5lcd073aflv4smut843b1jh74k6t.apps.googleusercontent.com";
 
-// Cloudinary static images
-const PITCHPOINT_IMG =
-  "https://res.cloudinary.com/denggbgma/image/upload/pexels-olly-3783839_zcfasg.jpg";
-
 // Active Company Pipelines preview cards (0–5 years experience focus)
 const activePipelinesPreview = [
   {
     company: "High-Growth Tech & Product Teams",
     focus: "0–5 Yrs Experience & Interns",
+    primaryRole: "Software Engineering",
     roles: ["Software Engineering", "Product Management", "Data & Analytics"],
     note: "Continuous talent pool for upcoming cohorts, internships, and entry-level roles.",
   },
   {
     company: "Growth, Marketing & Brand Partners",
     focus: "Students & Early-Career (0–5 Yrs)",
+    primaryRole: "Marketing & Growth",
     roles: ["Marketing & Growth", "Social Media", "Business Operations"],
-    note: "Get matched into active hiring pipelines before public job postings close.",
+    note: "Get matched into active hiring pipelines before public job postings hit other boards.",
   },
   {
     company: "Security, Finance & Emerging Talent",
     focus: "Internships & Entry-Level",
+    primaryRole: "Cybersecurity",
     roles: ["Cybersecurity", "Finance & Strategy", "Customer & Talent Ops"],
-    note: "Complete your YPropel profile & target roles so partner teams can discover you.",
+    note: "Complete your YPropel profile & target roles so partner teams can discover you first.",
   },
 ];
 
@@ -105,6 +104,7 @@ interface Job {
   state?: string;
   country?: string;
   job_type?: string;
+  category?: string;
   salary?: string;
   posted_at?: string;
   [key: string]: any;
@@ -201,8 +201,11 @@ export default function LandingPage({
   const [loadingContent, setLoadingContent] = useState(false);
   const [contentError, setContentError] = useState<string | null>(null);
 
-  // Auth modal state
+  // Auth modal state & selected pipeline/job context
   const [showAuthModal, setShowAuthModal] = useState(false);
+  const [selectedRole, setSelectedRole] = useState<string | null>(null);
+  const [selectedJobId, setSelectedJobId] = useState<number | null>(null);
+  const [selectedRedirect, setSelectedRedirect] = useState<string | null>(null);
 
   // ---- Redirect helpers ----
   const isSafeInternalPath = (
@@ -214,6 +217,9 @@ export default function LandingPage({
   };
 
   const getRedirectTarget = () => {
+    if (selectedRedirect && isSafeInternalPath(selectedRedirect)) {
+      return selectedRedirect;
+    }
     if (typeof window === "undefined") return "/";
     const qs = new URLSearchParams(window.location.search);
     const candidates = [
@@ -369,7 +375,11 @@ export default function LandingPage({
       const res = await apiFetch(endpoint, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ tokenId: idToken }),
+        body: JSON.stringify({
+          tokenId: idToken,
+          ...(selectedRole ? { pipelineRole: selectedRole } : {}),
+          ...(selectedJobId ? { jobId: selectedJobId } : {}),
+        }),
       });
       if (!res.ok) {
         const err = await res.json();
@@ -399,35 +409,31 @@ export default function LandingPage({
     }
   };
 
-  // ---------- Initialize Google button per view ----------
+  // ---------- Initialize Google button (single active container at a time) ----------
   useEffect(() => {
-    if (typeof window !== "undefined" && window.google) {
-      const loginDivs = document.querySelectorAll<HTMLElement>(
-        "[data-google-signin]"
-      );
-      const signUpDivs = document.querySelectorAll<HTMLElement>(
-        "[data-google-signup]"
-      );
+    if (typeof window === "undefined" || !window.google) return;
 
-      loginDivs.forEach((div) => (div.innerHTML = ""));
-      signUpDivs.forEach((div) => (div.innerHTML = ""));
+    const targetSelector = showAuthModal
+      ? view === AuthView.Login
+        ? "#modal-google-signin"
+        : "#modal-google-signup"
+      : view === AuthView.Login
+        ? "#hero-google-signin"
+        : "#hero-google-signup";
 
-      window.google.accounts.id.initialize({
-        client_id: GOOGLE_CLIENT_ID,
-        callback: handleGoogleCallback,
-      });
+    const targetEl = document.querySelector<HTMLElement>(targetSelector);
+    if (!targetEl) return;
 
-      const opts = { theme: "outline", size: "large", width: 290 };
+    targetEl.innerHTML = "";
 
-      if (view === AuthView.Login) {
-        loginDivs.forEach((div) =>
-          window.google.accounts.id.renderButton(div, opts)
-        );
-      } else if (view === AuthView.SignUp && !verificationSent) {
-        signUpDivs.forEach((div) =>
-          window.google.accounts.id.renderButton(div, opts)
-        );
-      }
+    window.google.accounts.id.initialize({
+      client_id: GOOGLE_CLIENT_ID,
+      callback: handleGoogleCallback,
+    });
+
+    const opts = { theme: "outline", size: "large", width: 290 };
+    if (view === AuthView.Login || (view === AuthView.SignUp && !verificationSent)) {
+      window.google.accounts.id.renderButton(targetEl, opts);
     }
   }, [view, verificationSent, showAuthModal]);
 
@@ -509,6 +515,8 @@ export default function LandingPage({
           redirectTo: getRedirectTarget(),
           website: honeypot,
           elapsedMs,
+          ...(selectedRole ? { pipelineRole: selectedRole } : {}),
+          ...(selectedJobId ? { jobId: selectedJobId } : {}),
         }),
       });
       const data = await res.json().catch(() => ({}));
@@ -587,18 +595,28 @@ export default function LandingPage({
   };
 
   // ---------- Helpers ----------
-  const openAuthModal = (mode: "login" | "signup" = defaultAuthMode) => {
+  const openAuthModal = (
+    mode: "login" | "signup" = defaultAuthMode,
+    context?: { role?: string | null; jobId?: number | null; redirectTo?: string | null }
+  ) => {
     setSignUpError(null);
     setResendMessage(null);
     setLoginUnverifiedEmail(null);
     setVerificationSent(false);
     setFormMountedAt(Date.now());
+    setSelectedRole(context?.role ?? null);
+    setSelectedJobId(context?.jobId ?? null);
+    setSelectedRedirect(context?.redirectTo ?? null);
     setView(mode === "signup" ? AuthView.SignUp : AuthView.Login);
     setShowAuthModal(true);
   };
 
-  const handleLockedClick = () => {
-    openAuthModal("signup");
+  const handleLockedClick = (context?: {
+    role?: string | null;
+    jobId?: number | null;
+    redirectTo?: string | null;
+  }) => {
+    openAuthModal("signup", context);
   };
 
   const formatDate = (value?: string) => {
@@ -640,9 +658,18 @@ export default function LandingPage({
   const entryLevelSample = fallbackJobs(entryLevel, 3);
   const hourlySample = fallbackJobs(hourly, 3);
 
-  // Reusable auth card (hero + modal)
-  const renderAuthCard = () => (
+  // Reusable auth card (unique Google container ID per placement)
+  const renderAuthCard = (placement: "hero" | "modal") => (
     <>
+      {placement === "modal" && view === AuthView.SignUp && selectedRole && (
+        <div className="mb-3 rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-xs text-blue-900">
+          <span className="font-semibold">Heads up:</span> Creating your free
+          account saves <span className="font-semibold">{selectedRole}</span> as
+          your target role so you can apply first and get matched into matching
+          company pipelines &amp; alerts.
+        </div>
+      )}
+
       {/* Tabs: Login left, Sign Up right */}
       <div className="flex mb-3 border-b border-gray-200">
         <button
@@ -734,7 +761,10 @@ export default function LandingPage({
           ) : (
             <>
               <div className="mb-2.5">
-                <div data-google-signup className="flex justify-center"></div>
+                <div
+                  id={`${placement}-google-signup`}
+                  className="flex justify-center"
+                ></div>
               </div>
 
               <div className="relative my-2.5 flex items-center">
@@ -869,7 +899,10 @@ export default function LandingPage({
           )}
 
           <div className="mb-2.5">
-            <div data-google-signin className="flex justify-center"></div>
+            <div
+              id={`${placement}-google-signin`}
+              className="flex justify-center"
+            ></div>
           </div>
 
           <div className="relative my-2.5 flex items-center">
@@ -961,11 +994,11 @@ export default function LandingPage({
         strategy="beforeInteractive"
       />
 
-      {/* Hero – mobile-first order so Sign Up appears right away */}
+      {/* Hero – single auth card rendered once for both mobile & desktop */}
       <section className="bg-gray-50">
         <div className="mx-auto max-w-6xl px-3.5 sm:px-4 pt-4 pb-8 md:pt-8 md:pb-12">
-          <div className="flex flex-col md:grid md:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)] md:gap-8 items-start">
-            {/* HEADLINE + AUTH CARD (mobile: top & right below headline; desktop: left + right) */}
+          <div className="grid grid-cols-1 md:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)] gap-6 md:gap-8 items-start">
+            {/* LEFT SIDE – Headline & Value Prop */}
             <div className="w-full text-center md:text-left">
               <div className="flex items-center justify-center md:justify-start gap-2.5 mb-2">
                 <img
@@ -974,33 +1007,30 @@ export default function LandingPage({
                   className="h-10 w-auto sm:h-12 md:hidden"
                 />
                 <span className="inline-block rounded-full bg-blue-100 text-blue-900 text-[11px] sm:text-xs font-semibold px-2.5 py-1">
-                  Active Pipelines • Students &amp; Early-Career (0–5 Yrs)
+                  Direct From Companies • Apply First Before Other Boards
                 </span>
               </div>
 
               <h1 className="text-2xl sm:text-3xl md:text-4xl font-extrabold tracking-tight text-blue-900 leading-snug">
-                Where Students &amp; Early-Career Talent{" "}
+                Direct Company Jobs —{" "}
                 <span className="text-emerald-600">
-                  Enter Active Company Pipelines
+                  Apply First &amp; Land the Interview
                 </span>
               </h1>
 
               <p className="mt-2 text-gray-700 text-sm sm:text-base md:text-lg leading-relaxed">
-                Pick your target roles and build your profile to get matched into
-                active company pipelines for internships and early-career roles
-                (0–5 yrs)—often before public postings close.
+                We list internships and entry-level roles (0–5 yrs){" "}
+                <span className="font-semibold text-blue-900">
+                  directly from companies before they hit other job boards and
+                  platforms
+                </span>
+                . Pick your target roles so you can apply early, enter active
+                company pipelines, and get interviewed first.
               </p>
 
-              {/* Mobile Sign Up Card placed right below concise value prop */}
-              <div className="mt-4 md:hidden text-left">
-                <div className="bg-white rounded-xl shadow-md border border-gray-200 p-4 w-full">
-                  {renderAuthCard()}
-                </div>
-              </div>
-
-              <p className="mt-4 md:mt-3 text-xs sm:text-sm md:text-base font-semibold text-emerald-700">
-                Fresh internships and 0–5 year jobs added daily, plus ongoing
-                company talent pools.
+              <p className="mt-3 text-xs sm:text-sm md:text-base font-semibold text-emerald-700">
+                Fresh direct-from-company roles added daily—beat the crowd on
+                every application.
               </p>
 
               <div className="mt-4 flex flex-wrap justify-center md:justify-start gap-2.5">
@@ -1009,13 +1039,13 @@ export default function LandingPage({
                   onClick={() => openAuthModal("signup")}
                   className="rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold px-4 py-2.5 shadow-sm"
                 >
-                  Join Active Pipelines Free →
+                  Join &amp; Apply First Free →
                 </button>
                 <a
-                  href="#pipelines"
+                  href="/jobs"
                   className="rounded-lg border border-blue-900 text-blue-900 hover:bg-blue-50 text-sm font-semibold px-4 py-2.5"
                 >
-                  See How Pipelines Work
+                  Browse All Jobs
                 </a>
               </div>
 
@@ -1029,10 +1059,10 @@ export default function LandingPage({
               </div>
             </div>
 
-            {/* Desktop RIGHT SIDE – Auth Card */}
-            <div className="hidden md:flex md:justify-end md:w-full">
-              <div className="bg-white rounded-xl shadow-lg border border-gray-100 p-5 w-full md:w-[350px]">
-                {renderAuthCard()}
+            {/* RIGHT SIDE (desktop) / BELOW HEADLINE (mobile) – Single Auth Card */}
+            <div className="flex justify-center md:justify-end w-full">
+              <div className="bg-white rounded-xl shadow-lg border border-gray-100 p-4 sm:p-5 w-full md:w-[350px]">
+                {!showAuthModal && renderAuthCard("hero")}
               </div>
             </div>
           </div>
@@ -1052,8 +1082,9 @@ export default function LandingPage({
               </h2>
               <p className="mt-1 text-sm text-gray-700">
                 Select your target role categories in your profile to stay
-                visible for upcoming internships, entry-level roles, and
-                early-career openings (0–5 years experience).
+                visible for direct-from-company internships, entry-level roles,
+                and early-career openings (0–5 years experience) before they go
+                public elsewhere.
               </p>
             </div>
             <button
@@ -1092,7 +1123,7 @@ export default function LandingPage({
                 </div>
                 <button
                   type="button"
-                  onClick={handleLockedClick}
+                  onClick={() => handleLockedClick({ role: p.primaryRole })}
                   className="mt-4 inline-flex items-center rounded-full bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold px-3.5 py-1.5 self-start"
                 >
                   Get Matched →
@@ -1116,19 +1147,19 @@ export default function LandingPage({
           <div className="flex flex-col md:flex-row md:items-end md:justify-between gap-3">
             <div>
               <h2 className="text-2xl md:text-3xl font-bold text-blue-900">
-                Latest jobs on YPropel
+                Direct-from-company jobs — apply first
               </h2>
               <p className="mt-1 text-sm text-gray-700">
-                Internships, entry-level roles, and hourly jobs for students,
-                recent grads and young professionals.
+                Fresh internships, entry-level roles, and hourly jobs posted
+                direct from companies before they hit other job boards.
               </p>
             </div>
-            <button
-              onClick={() => openAuthModal("signup")}
+            <a
+              href="/jobs"
               className="inline-flex items-center justify-center rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold px-5 py-2.5"
             >
               Explore All Jobs Free →
-            </button>
+            </a>
           </div>
 
           {loadingContent && (
@@ -1143,7 +1174,7 @@ export default function LandingPage({
                 Internships
               </h3>
               <div className="grid gap-3 md:grid-cols-3">
-                {internshipSample.slice(0, 3).map((job) => {
+                {internshipSample.slice(0, 3).map((job, idx) => {
                   const title =
                     job.title || job.position_name || "Internship opportunity";
                   const company = job.company || "Company";
@@ -1156,7 +1187,7 @@ export default function LandingPage({
 
                   return (
                     <div
-                      key={`intern-${job.id}`}
+                      key={`intern-${job.id}-${idx}`}
                       className="rounded-lg border border-emerald-100 bg-white p-3 flex flex-col"
                     >
                       <div className="text-xs font-semibold inline-flex items-center px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 self-start">
@@ -1172,10 +1203,16 @@ export default function LandingPage({
                         {location}
                       </div>
                       <button
-                        onClick={handleLockedClick}
+                        onClick={() =>
+                          handleLockedClick({
+                            role: job.category || "Internships",
+                            jobId: job.id,
+                            redirectTo: `/jobs/${job.id}`,
+                          })
+                        }
                         className="mt-3 inline-flex items-center rounded-full bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold px-3 py-1 self-start"
                       >
-                        Apply Free →
+                        Apply First →
                       </button>
                     </div>
                   );
@@ -1194,7 +1231,7 @@ export default function LandingPage({
                 Entry-level roles
               </h3>
               <div className="grid gap-3 md:grid-cols-3">
-                {entryLevelSample.slice(0, 3).map((job) => {
+                {entryLevelSample.slice(0, 3).map((job, idx) => {
                   const title =
                     job.title || job.position_name || "Entry-level role";
                   const company = job.company || "Company";
@@ -1207,7 +1244,7 @@ export default function LandingPage({
 
                   return (
                     <div
-                      key={`entry-${job.id}`}
+                      key={`entry-${job.id}-${idx}`}
                       className="rounded-lg border border-blue-100 bg-white p-3 flex flex-col"
                     >
                       <div className="text-xs font-semibold inline-flex items-center px-2 py-0.5 rounded-full bg-blue-100 text-blue-800 self-start">
@@ -1223,10 +1260,16 @@ export default function LandingPage({
                         {location}
                       </div>
                       <button
-                        onClick={handleLockedClick}
+                        onClick={() =>
+                          handleLockedClick({
+                            role: job.category || "Entry-Level Roles",
+                            jobId: job.id,
+                            redirectTo: `/jobs/${job.id}`,
+                          })
+                        }
                         className="mt-3 inline-flex items-center rounded-full bg-blue-900 hover:bg-blue-950 text-white text-[11px] font-semibold px-3 py-1 self-start"
                       >
-                        Apply Free →
+                        Apply First →
                       </button>
                     </div>
                   );
@@ -1246,7 +1289,7 @@ export default function LandingPage({
                 Hourly &amp; part-time
               </h3>
               <div className="grid gap-3 md:grid-cols-3">
-                {hourlySample.slice(0, 3).map((job) => {
+                {hourlySample.slice(0, 3).map((job, idx) => {
                   const title =
                     job.title ||
                     job.position_name ||
@@ -1261,7 +1304,7 @@ export default function LandingPage({
 
                   return (
                     <div
-                      key={`hourly-${job.id}`}
+                      key={`hourly-${job.id}-${idx}`}
                       className="rounded-lg border border-amber-100 bg-white p-3 flex flex-col"
                     >
                       <div className="text-xs font-semibold inline-flex items-center px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 self-start">
@@ -1277,10 +1320,16 @@ export default function LandingPage({
                         {location}
                       </div>
                       <button
-                        onClick={handleLockedClick}
+                        onClick={() =>
+                          handleLockedClick({
+                            role: job.category || "Hourly & Part-Time",
+                            jobId: job.id,
+                            redirectTo: `/jobs/${job.id}`,
+                          })
+                        }
                         className="mt-3 inline-flex items-center rounded-full bg-amber-500 hover:bg-amber-600 text-white text-[11px] font-semibold px-3 py-1 self-start"
                       >
-                        Apply Free →
+                        Apply First →
                       </button>
                     </div>
                   );
@@ -1344,7 +1393,7 @@ export default function LandingPage({
                     {truncate(article.content, 130)}
                   </p>
                   <button
-                    onClick={handleLockedClick}
+                    onClick={() => handleLockedClick()}
                     className="mt-3 inline-flex items-center rounded-full bg-blue-900 hover:bg-blue-950 text-white text-[11px] font-semibold px-3 py-1 self-start"
                   >
                     Read Free →
@@ -1409,7 +1458,7 @@ export default function LandingPage({
                       "Create a free account to see full event details, schedule, and how to register."}
                   </p>
                   <button
-                    onClick={handleLockedClick}
+                    onClick={() => handleLockedClick()}
                     className="mt-3 inline-flex items-center rounded-full bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold px-3 py-1 self-start"
                   >
                     Register Free →
@@ -1426,7 +1475,7 @@ export default function LandingPage({
         </div>
       </section>
 
-      {/* "Inside YPropel you'll find..." BELOW the 3 new sections */}
+      {/* "Inside YPropel you'll find..." */}
       <section className="bg-white">
         <div className="mx-auto max-w-6xl px-4 py-6">
           <h3 className="text-sm font-semibold text-blue-900 mb-2">
@@ -1434,25 +1483,29 @@ export default function LandingPage({
           </h3>
           <ul className="space-y-1 text-sm text-gray-700 list-disc list-inside">
             <li>
+              Jobs sourced directly from companies before they hit major job
+              boards
+            </li>
+            <li>
               Active company pipelines for students &amp; early-career talent
               (0–5 years)
             </li>
             <li>
-              Internships across tech, business, marketing, and non-profits
+              Internships, entry-level &amp; hourly roles across tech, business,
+              marketing, and non-profits
             </li>
-            <li>Entry-level &amp; hourly roles for new grads and students</li>
           </ul>
         </div>
       </section>
 
-      {/* Social Proof BELOW bullets */}
+      {/* Social Proof */}
       <section className="bg-white">
         <div className="mx-auto max-w-6xl px-4 py-6 grid grid-cols-2 sm:grid-cols-4 gap-6 items-center text-center">
           <div className="text-sm text-gray-500">
             <span className="font-semibold text-blue-900">7,000+</span> student
             &amp; early-career members
           </div>
-          <div className="text-sm text-gray-500">Active company pipelines</div>
+          <div className="text-sm text-gray-500">Direct-from-company jobs</div>
           <div className="text-sm text-gray-500">
             Mentors &amp; peers worldwide
           </div>
@@ -1465,19 +1518,19 @@ export default function LandingPage({
         <div className="mx-auto max-w-6xl px-4 py-12 grid grid-cols-1 md:grid-cols-3 gap-6 text-center">
           {[
             {
-              icon: "👥",
-              title: "Build Your Network",
-              desc: "Connect with students, mentors, and young professionals.",
+              icon: "⚡",
+              title: "Apply First",
+              desc: "See internships and entry-level roles direct from companies before they hit other job boards.",
             },
             {
               icon: "🎯",
               title: "Match Into Pipelines",
-              desc: "Internships, company talent pools, and entry-level roles (0–5 yrs).",
+              desc: "Get discovered inside ongoing company talent pools for 0–5 year roles.",
             },
             {
               icon: "📚",
               title: "Grow Your Skills",
-              desc: "Career resources, mini-courses, and expert advice.",
+              desc: "Career resources, mini-courses, and expert advice to nail the interview.",
             },
           ].map((f) => (
             <div
@@ -1576,12 +1629,12 @@ export default function LandingPage({
               <li>Local &amp; remote options with evening/weekend shifts</li>
               <li>Simple applications + resume tips included</li>
             </ul>
-            <button
-              onClick={() => openAuthModal("signup")}
-              className="mt-6 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold px-6 py-3"
+            <a
+              href="/jobs"
+              className="mt-6 inline-block rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold px-6 py-3"
             >
               Browse Jobs &amp; Internships
-            </button>
+            </a>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             {hourlyJobsDemo.map((j) => (
@@ -1622,7 +1675,7 @@ export default function LandingPage({
           </div>
           <div className="aspect-square bg-white border rounded-xl overflow-hidden">
             <img
-              src={PITCHPOINT_IMG}
+              src="https://res.cloudinary.com/denggbgma/image/upload/pexels-olly-3783839_zcfasg.jpg"
               alt="PitchPoint preview"
               className="w-full h-full object-cover"
               loading="lazy"
@@ -1670,16 +1723,16 @@ export default function LandingPage({
           <div className="mt-8 grid grid-cols-1 md:grid-cols-3 gap-6">
             {[
               {
+                title: "Direct From Companies — Apply First",
+                desc: "Roles hit YPropel directly from hiring teams before other job boards, so early applicants get noticed and interviewed faster.",
+              },
+              {
                 title: "Built for Early-Career Talent",
                 desc: "Focused on students and early-career professionals (0–5 years) — not mid-career noise.",
               },
               {
                 title: "Active Company Pipelines",
                 desc: "Get matched into ongoing talent pools and target roles — not just one-off job boards.",
-              },
-              {
-                title: "Action First",
-                desc: "Study Circles, pipelines & jobs, pitch videos, and curated learning to move fast.",
               },
             ].map((b) => (
               <div key={b.title} className="p-6 bg-white border rounded-xl">
@@ -1735,6 +1788,10 @@ export default function LandingPage({
               {
                 q: "Is YPropel free?",
                 a: "Yes. You can join free and upgrade later if you want more features.",
+              },
+              {
+                q: "Why should I apply through YPropel?",
+                a: "We list jobs directly from companies before they hit other job boards and platforms, so applying first puts you at the front of the queue for interviews.",
               },
               {
                 q: "Who is YPropel for?",
@@ -1808,11 +1865,11 @@ export default function LandingPage({
       <section className="bg-blue-900">
         <div className="mx-auto max-w-6xl px-4 py-12 text-center text-white">
           <h2 className="text-3xl font-extrabold">
-            Ready to join active company pipelines?
+            Apply first — before jobs hit other boards
           </h2>
           <p className="mt-2 text-blue-100">
-            Create your free profile and get matched for student &amp;
-            early-career opportunities (0–5 years).
+            Create your free profile and get matched directly with hiring teams
+            for student &amp; early-career opportunities (0–5 years).
           </p>
           <button
             onClick={() => openAuthModal("signup")}
@@ -1838,7 +1895,7 @@ export default function LandingPage({
             <h2 className="mb-3 text-lg font-semibold text-blue-900 text-center">
               Log in or create a YPropel account
             </h2>
-            {renderAuthCard()}
+            {renderAuthCard("modal")}
           </div>
         </div>
       )}
