@@ -1030,13 +1030,13 @@ const hourlySample = getCategoryJobs(hourly, 6);
                 . We list internships, entry-level roles, and part-time &amp;
                 hourly gigs directly from companies{" "}
                 <span className="font-semibold text-blue-900">
-                  before they hit other job boards
+                  on day one, before they're flooded with thousands of applications
                 </span>
-                —so you can apply early, connect with companies actively looking for someone like you right now, and  get matched into {" "}
+                —so you can apply early, connect with companies actively looking for someone like you right now,or get matched year-round into {" "}
                 <span className="font-semibold text-blue-900">
-                  YPropel's partner company roles pipelines year-round until you land an interview.
+                 exclusive YPropel partner company pipelines
                 </span>
-                .
+                —posted nowhere else—until you land an interview.
               </p>
 
               <p className="hidden sm:block mt-2.5 text-xs md:text-sm font-semibold text-emerald-700">
