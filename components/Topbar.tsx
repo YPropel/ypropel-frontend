@@ -52,7 +52,7 @@ export default function Topbar() {
     };
     window.addEventListener("messagesRead", onMessagesRead);
 
-    // NEW: Listen for login event to update topbar immediately after sign in/up
+    // Listen for login event to update topbar immediately after sign in/up
     const onLoginEvent = () => {
       checkLoginAndFetchUnread();
     };
@@ -62,7 +62,7 @@ export default function Topbar() {
       clearInterval(intervalId);
       window.removeEventListener("storage", onStorageChange);
       window.removeEventListener("messagesRead", onMessagesRead);
-      window.removeEventListener("login", onLoginEvent); // cleanup new listener
+      window.removeEventListener("login", onLoginEvent);
     };
   }, []);
 
@@ -77,28 +77,42 @@ export default function Topbar() {
   if (!mounted) return null; // don't render on server or until mounted
 
   return (
-    <div className="flex justify-end items-center p-4 bg-white border-b shadow-sm space-x-4">
-      {isLoggedIn && (
-        <button
-          onClick={() => router.push("/chat")}
-          className="relative text-sm text-blue-600 underline hover:text-blue-800"
-        >
-          Chat
-          {unreadCount > 0 && (
-            <span className="absolute -top-1 -right-3 inline-flex items-center justify-center px-2 py-1 text-xs font-bold leading-none text-red-100 bg-red-600 rounded-full">
-              {unreadCount}
-            </span>
-          )}
-        </button>
-      )}
-      {isLoggedIn ? (
-        <button
-          onClick={handleLogout}
-          className="text-sm text-blue-600 underline hover:text-blue-800"
-        >
-          Log out
-        </button>
-      ) : null}
+    <div className="flex justify-between items-center px-4 py-2.5 bg-white border-b shadow-sm">
+      <button
+        type="button"
+        onClick={() => router.push(isLoggedIn ? "/" : "/main")}
+        className="flex items-center"
+      >
+        <img
+          src="/ypropel-logo.png"
+          alt="YPropel"
+          className="h-9 sm:h-11 w-auto"
+        />
+      </button>
+
+      <div className="flex items-center space-x-4">
+        {isLoggedIn && (
+          <button
+            onClick={() => router.push("/chat")}
+            className="relative text-sm text-blue-600 underline hover:text-blue-800"
+          >
+            Chat
+            {unreadCount > 0 && (
+              <span className="absolute -top-1 -right-3 inline-flex items-center justify-center px-2 py-1 text-xs font-bold leading-none text-red-100 bg-red-600 rounded-full">
+                {unreadCount}
+              </span>
+            )}
+          </button>
+        )}
+        {isLoggedIn ? (
+          <button
+            onClick={handleLogout}
+            className="text-sm text-blue-600 underline hover:text-blue-800"
+          >
+            Log out
+          </button>
+        ) : null}
+      </div>
     </div>
   );
 }

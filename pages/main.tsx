@@ -1007,11 +1007,7 @@ export default function LandingPage({
             {/* LEFT SIDE – Headline & Value Prop */}
             <div className="w-full text-center md:text-left">
               <div className="flex flex-col sm:flex-row items-center justify-center md:justify-start gap-2 mb-2">
-                <img
-                  src="/ypropel-logo.png"
-                  alt="YPropel"
-                  className="h-9 w-auto sm:h-11 md:hidden"
-                />
+               
                 <span className="inline-block rounded-full bg-blue-900 text-white text-xs sm:text-sm md:text-[15px] font-bold px-3.5 py-1.5 shadow-sm tracking-tight">
                   Student &amp; Early-Career Network • Connect With Hiring Teams
                   &amp; Executives Hiring 0–5 Yrs
@@ -1036,7 +1032,7 @@ export default function LandingPage({
                 <span className="font-semibold text-blue-900">
                   before they hit other job boards
                 </span>
-                —so you can apply early, connect with companiesactively looking for someone like you right now, and  get matched into {" "}
+                —so you can apply early, connect with companies actively looking for someone like you right now, and  get matched into {" "}
                 <span className="font-semibold text-blue-900">
                   YPropel's partner company roles pipelines year-round until you land an interview.
                 </span>
@@ -1063,14 +1059,7 @@ export default function LandingPage({
                 </a>
               </div>
 
-              {/* Desktop logo */}
-              <div className="hidden md:flex mt-6 justify-start">
-                <img
-                  src="/ypropel-logo.png"
-                  alt="YPropel"
-                  className="h-24 w-auto lg:h-28"
-                />
-              </div>
+             
             </div>
 
             {/* RIGHT SIDE (desktop only) – Single Auth Card */}
