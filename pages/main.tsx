@@ -658,12 +658,11 @@ export default function LandingPage({
     );
   });
 
-  const fallbackJobs = (arr: Job[], count: number) =>
-    (arr.length > 0 ? arr : jobs).slice(0, count);
+  const getCategoryJobs = (arr: Job[], count: number) => arr.slice(0, count);
 
-  const internshipSample = fallbackJobs(internships, 3);
-  const entryLevelSample = fallbackJobs(entryLevel, 3);
-  const hourlySample = fallbackJobs(hourly, 3);
+  const internshipSample = getCategoryJobs(internships, 3);
+  const entryLevelSample = getCategoryJobs(entryLevel, 3);
+  const hourlySample = getCategoryJobs(hourly, 3);
 
   // Reusable auth card (unique Google container ID per placement)
   const renderAuthCard = (placement: "hero" | "modal") => (
