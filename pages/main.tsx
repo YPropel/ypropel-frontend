@@ -1096,19 +1096,7 @@ export default function LandingPage({
       {/* 1. Jobs FIRST – Entry-Level, Internships, and Part-Time / Student Gigs */}
       <section id="jobs" className="bg-white border-t border-b border-gray-100">
         <div className="mx-auto max-w-6xl px-4 py-6 md:py-8 space-y-4">
-          <div className="flex justify-end">
-            <a
-              href="/jobs"
-              className="inline-flex items-center justify-center rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-semibold px-4 py-2"
-            >
-              Explore All Jobs Free →
-            </a>
-          </div>
-
-          {loadingContent && (
-            <p className="text-sm text-gray-500">Loading jobs…</p>
-          )}
-
+         
           {/* 3 vertical rows: entry-level, internships, hourly/gigs */}
           <div className="space-y-4">
             {/* Entry-level block – light blue (NOW ON TOP) */}
