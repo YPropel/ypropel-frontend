@@ -1018,11 +1018,10 @@ export default function LandingPage({
                 </span>
               </div>
 
-              <h1 className="text-xl sm:text-3xl md:text-4xl font-extrabold tracking-tight text-blue-900 leading-tight md:leading-snug">
-                Direct Networking, Company Jobs, Internships &amp; Student Gigs
-                —{" "}
+             <h1 className="text-xl sm:text-3xl md:text-4xl font-extrabold tracking-tight text-blue-900 leading-tight md:leading-snug">
+                Direct Networking &amp; Jobs —{" "}
                 <span className="text-emerald-600">
-                  Be an Early Applicant &amp; Land the Interview
+                  Be an Early Applicant
                 </span>
               </h1>
 
@@ -1094,23 +1093,13 @@ export default function LandingPage({
         </div>
       )}
 
-      {/* 1. Jobs FIRST – Internships, Entry-Level, and Part-Time / Student Gigs */}
+      {/* 1. Jobs FIRST – Entry-Level, Internships, and Part-Time / Student Gigs */}
       <section id="jobs" className="bg-white border-t border-b border-gray-100">
-        <div className="mx-auto max-w-6xl px-4 py-10 space-y-6">
-          <div className="flex flex-col md:flex-row md:items-end md:justify-between gap-3">
-            <div>
-              <h2 className="text-2xl md:text-3xl font-bold text-blue-900">
-                Direct-from-company jobs &amp; student gigs — apply early
-              </h2>
-              <p className="mt-1 text-sm text-gray-700">
-                Fresh internships, entry-level roles (0–5 yrs), and part-time /
-                hourly gigs for high school &amp; college students—posted before
-                they hit other job boards.
-              </p>
-            </div>
+        <div className="mx-auto max-w-6xl px-4 py-6 md:py-8 space-y-4">
+          <div className="flex justify-end">
             <a
               href="/jobs"
-              className="inline-flex items-center justify-center rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold px-5 py-2.5"
+              className="inline-flex items-center justify-center rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-semibold px-4 py-2"
             >
               Explore All Jobs Free →
             </a>
@@ -1120,66 +1109,9 @@ export default function LandingPage({
             <p className="text-sm text-gray-500">Loading jobs…</p>
           )}
 
-          {/* 3 vertical rows: internships, entry-level, hourly/gigs */}
+          {/* 3 vertical rows: entry-level, internships, hourly/gigs */}
           <div className="space-y-4">
-            {/* Internships block – light green */}
-            <div className="rounded-xl bg-emerald-50/80 p-4">
-              <h3 className="text-sm font-semibold text-emerald-900 mb-3">
-                Internships
-              </h3>
-              <div className="grid gap-3 md:grid-cols-3">
-                {internshipSample.slice(0, 3).map((job, idx) => {
-                  const title =
-                    job.title || job.position_name || "Internship opportunity";
-                  const company = job.company || "Company";
-                  const locationParts = [
-                    job.city,
-                    job.state,
-                    job.country,
-                  ].filter(Boolean);
-                  const location = locationParts.join(", ") || "Location";
-
-                  return (
-                    <div
-                      key={`intern-${job.id}-${idx}`}
-                      className="rounded-lg border border-emerald-100 bg-white p-3 flex flex-col"
-                    >
-                      <div className="text-xs font-semibold inline-flex items-center px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 self-start">
-                        Internship
-                      </div>
-                      <div className="mt-2 text-sm font-semibold text-blue-900 line-clamp-2">
-                        {title}
-                      </div>
-                      <div className="mt-1 text-xs text-gray-600">
-                        {company}
-                      </div>
-                      <div className="mt-1 text-xs text-gray-500">
-                        {location}
-                      </div>
-                      <button
-                        onClick={() =>
-                          handleLockedClick({
-                            role: job.category || "Internships",
-                            jobId: job.id,
-                            redirectTo: `/jobs/${job.id}`,
-                          })
-                        }
-                        className="mt-3 inline-flex items-center rounded-full bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold px-3 py-1 self-start"
-                      >
-                        Apply Early →
-                      </button>
-                    </div>
-                  );
-                })}
-                {internshipSample.length === 0 && !loadingContent && (
-                  <p className="text-xs text-gray-500">
-                    No internships listed yet. New roles will appear here.
-                  </p>
-                )}
-              </div>
-            </div>
-
-            {/* Entry-level block – light blue */}
+            {/* Entry-level block – light blue (NOW ON TOP) */}
             <div className="rounded-xl bg-blue-50/80 p-4">
               <h3 className="text-sm font-semibold text-blue-900 mb-3">
                 Entry-level roles (0–5 yrs)
@@ -1232,6 +1164,63 @@ export default function LandingPage({
                   <p className="text-xs text-gray-500">
                     No entry-level roles yet. New opportunities will appear
                     here.
+                  </p>
+                )}
+              </div>
+            </div>
+
+            {/* Internships block – light green */}
+            <div className="rounded-xl bg-emerald-50/80 p-4">
+              <h3 className="text-sm font-semibold text-emerald-900 mb-3">
+                Internships
+              </h3>
+              <div className="grid gap-3 md:grid-cols-3">
+                {internshipSample.slice(0, 3).map((job, idx) => {
+                  const title =
+                    job.title || job.position_name || "Internship opportunity";
+                  const company = job.company || "Company";
+                  const locationParts = [
+                    job.city,
+                    job.state,
+                    job.country,
+                  ].filter(Boolean);
+                  const location = locationParts.join(", ") || "Location";
+
+                  return (
+                    <div
+                      key={`intern-${job.id}-${idx}`}
+                      className="rounded-lg border border-emerald-100 bg-white p-3 flex flex-col"
+                    >
+                      <div className="text-xs font-semibold inline-flex items-center px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 self-start">
+                        Internship
+                      </div>
+                      <div className="mt-2 text-sm font-semibold text-blue-900 line-clamp-2">
+                        {title}
+                      </div>
+                      <div className="mt-1 text-xs text-gray-600">
+                        {company}
+                      </div>
+                      <div className="mt-1 text-xs text-gray-500">
+                        {location}
+                      </div>
+                      <button
+                        onClick={() =>
+                          handleLockedClick({
+                            role: job.category || "Internships",
+                            jobId: job.id,
+                            redirectTo: `/jobs/${job.id}`,
+                          })
+                        }
+                        className="mt-3 inline-flex items-center rounded-full bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold px-3 py-1 self-start"
+                      >
+                        Apply Early →
+                      </button>
+                    </div>
+                  );
+                })}
+                {internshipSample.length === 0 && !loadingContent && (
+                  <p className="text-xs text-gray-500">
+                    No internships listed yet. New roles will appear here.
                   </p>
                 )}
               </div>
