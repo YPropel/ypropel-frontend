@@ -1,12 +1,17 @@
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import { apiFetch } from "../../apiClient";
 
 type Summary = { added: number; closed: number; failed: string[]; preview: string[] };
+
+const GROUPS = ["Tech & AI", "Healthcare & Science", "Finance, Accounting & Insurance", "Engineering, Manufacturing & Energy", "Media, Marketing & Entertainment", "Retail, Food & Transportation", "Education, Government & Nonprofit", "Other industries"];
 
 export default function CompanyJobImportPage() {
   const [running, setRunning] = useState(false);
   const [mode, setMode] = useState<"early" | "hourly">("early");
   const [maxDays, setMaxDays] = useState(1);
+  const [group, setGroup] = useState(GROUPS[0]);
+  const [startAt, setStartAt] = useState(0);
+  const stopRef = useRef(false);
   const [message, setMessage] = useState("");
   const [summary, setSummary] = useState<Summary | null>(null);
 
@@ -17,24 +22,35 @@ export default function CompanyJobImportPage() {
       return;
     }
     setRunning(true);
-    setSummary(null);
-    setMessage(dryRun ? "Checking company career pages..." : "Importing jobs...");
+    stopRef.current = false;
+    const all: Summary = { added: 0, closed: 0, failed: [], preview: [] };
+    setSummary(all);
+    let offset: number | null = startAt;
+    setMessage("Starting...");
     try {
-      const res = await apiFetch("/admin/jobs/company-import", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ dryRun, mode, maxDays }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
-      setSummary(data);
-      setMessage(
-        dryRun
-          ? `${data.added} new jobs found. Nothing was saved.`
-          : `${data.added} jobs added, ${data.closed} closed jobs hidden.`
-      );
+      while (offset !== null && !stopRef.current) {
+        const res: Response = await apiFetch("/admin/jobs/company-import", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+          body: JSON.stringify({ dryRun, mode, maxDays, group, offset }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+        all.added += data.added;
+        all.closed += data.closed;
+        all.failed = [...all.failed, ...data.failed];
+        all.preview = [...all.preview, ...data.preview];
+        setSummary({ ...all });
+        offset = data.next;
+        setMessage(
+          `Checked ${offset ?? data.total} of ${data.total} companies. ` +
+          (dryRun ? `${all.added} new jobs found, nothing saved.` : `${all.added} added, ${all.closed} hidden.`)
+        );
+        if (offset !== null) setStartAt(offset);
+      }
+      if (offset === null) setStartAt(0);
     } catch (err: any) {
-      setMessage(`Import failed: ${err.message}`);
+      setMessage(`Stopped at company ${offset}: ${err.message}. Click again to continue from there.`);
     } finally {
       setRunning(false);
     }
@@ -64,6 +80,19 @@ export default function CompanyJobImportPage() {
           <option value={0}>Any time</option>
         </select>
       </label>
+      <label className="block mb-4">
+        <span className="font-medium mr-2">Company group</span>
+        <select value={group} disabled={running} className="border rounded px-2 py-1"
+          onChange={(e) => { setGroup(e.target.value); setStartAt(0); setSummary(null); setMessage(""); }}>
+          {GROUPS.map((g) => <option key={g} value={g}>{g}</option>)}
+        </select>
+      </label>
+      <label className="block mb-4">
+        <span className="font-medium mr-2">Skip the first</span>
+        <input type="number" min={0} value={startAt} disabled={running} className="border rounded px-2 py-1 w-24"
+          onChange={(e) => setStartAt(Math.max(0, Number(e.target.value)))} />
+        <span className="ml-2">companies</span>
+      </label>
       <div className="flex gap-3 mb-4">
         <button onClick={() => run(true)} disabled={running}
           className="px-4 py-2 rounded border border-blue-900 text-blue-900 disabled:opacity-50">
@@ -73,13 +102,18 @@ export default function CompanyJobImportPage() {
           className="px-4 py-2 rounded bg-blue-900 text-white disabled:opacity-50">
           Import jobs
         </button>
+        {running && (
+          <button onClick={() => { stopRef.current = true; }} className="px-4 py-2 rounded border text-red-700">
+            Stop
+          </button>
+        )}
       </div>
       {message && <p className="font-medium mb-3">{message}</p>}
       {summary && summary.failed.length > 0 && (
         <div className="text-red-700 mb-3">
           <p>These companies could not be loaded:</p>
           <ul className="list-disc ml-6">
-            {summary.failed.map((f) => <li key={f}>{f}</li>)}
+            {summary.failed.map((f, i) => <li key={i}>{f}</li>)}
           </ul>
         </div>
       )}
