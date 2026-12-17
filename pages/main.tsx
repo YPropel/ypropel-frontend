@@ -1032,7 +1032,7 @@ const hourlySample = getCategoryJobs(hourly, 6);
                 <span className="font-semibold text-blue-900">
                   on day one, before they're flooded with thousands of applications
                 </span>
-                —so you can apply early, connect with companies actively looking for someone like you right now,or get matched year-round into {" "}
+                —so you can apply early, connect with companies hiring-team actively looking for someone like you right now,or get matched year-round into {" "}
                 <span className="font-semibold text-blue-900">
                  exclusive YPropel partner company pipelines
                 </span>
