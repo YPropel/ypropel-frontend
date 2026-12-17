@@ -1095,8 +1095,8 @@ const hourlySample = getCategoryJobs(hourly, 6);
                   Entry-level roles (0–5 yrs)
                 </h3>
                 <p className="text-xs text-blue-800/80">
-                  Active · Direct from company career sites, before other job
-                  boards
+                  Active · Active · Direct company postings before applicant floods
+                  
                 </p>
               </div>
               <div className="grid gap-3 md:grid-cols-3">
@@ -1167,8 +1167,8 @@ const hourlySample = getCategoryJobs(hourly, 6);
                   Internships
                 </h3>
                 <p className="text-xs text-emerald-800/80">
-                  Active · Direct from company career sites, before other job
-                  boards
+                  Active · Active · Direct company postings before applicant floods
+                  
                 </p>
               </div>
               <div className="grid gap-3 md:grid-cols-3">
@@ -1238,8 +1238,8 @@ const hourlySample = getCategoryJobs(hourly, 6);
                   Part-time &amp; hourly gigs (High School &amp; College)
                 </h3>
                 <p className="text-xs text-amber-800/80">
-                  Active · Direct from company career sites, before other job
-                  boards
+                  Active · Active · Direct company postings before applicant floods
+                  
                 </p>
               </div>
               <div className="grid gap-3 md:grid-cols-3">
@@ -1751,7 +1751,7 @@ const hourlySample = getCategoryJobs(hourly, 6);
             {[
               {
                 title: "Direct From Companies — Apply Early",
-                desc: "Roles hit YPropel directly from hiring teams before other job boards, so early applicants get noticed and interviewed faster.",
+                desc: "Roles hit YPropel directly from hiring teams before applicant floods from other job boards, so early applicants get noticed and interviewed faster.",
               },
               {
                 title: "Built for Early-Career Talent",
