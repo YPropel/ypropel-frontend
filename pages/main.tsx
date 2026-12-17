@@ -1002,23 +1002,23 @@ export default function LandingPage({
 
       {/* Hero – inline auth card visible on desktop right; modal on mobile so it doesn't sit in the middle of the page */}
       <section className="bg-gray-50">
-        <div className="mx-auto max-w-6xl px-3.5 sm:px-4 pt-4 pb-8 md:pt-8 md:pb-12">
-          <div className="grid grid-cols-1 md:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)] gap-6 md:gap-8 items-start">
+        <div className="mx-auto max-w-6xl px-3.5 sm:px-4 pt-3 pb-5 md:pt-8 md:pb-12">
+          <div className="grid grid-cols-1 md:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)] gap-4 md:gap-8 items-start">
             {/* LEFT SIDE – Headline & Value Prop */}
             <div className="w-full text-center md:text-left">
-              <div className="flex flex-col sm:flex-row items-center justify-center md:justify-start gap-2.5 mb-2">
+              <div className="flex flex-col sm:flex-row items-center justify-center md:justify-start gap-2 mb-2">
                 <img
                   src="/ypropel-logo.png"
                   alt="YPropel"
-                  className="h-10 w-auto sm:h-12 md:hidden"
+                  className="h-9 w-auto sm:h-11 md:hidden"
                 />
-                <span className="inline-block rounded-full bg-blue-100 text-blue-900 text-[11px] sm:text-xs font-semibold px-2.5 py-1">
+                <span className="inline-block rounded-full bg-blue-900 text-white text-xs sm:text-sm md:text-[15px] font-bold px-3.5 py-1.5 shadow-sm tracking-tight">
                   Student &amp; Early-Career Network • Connect With Hiring Teams
                   &amp; Executives Hiring 0–5 Yrs
                 </span>
               </div>
 
-              <h1 className="text-2xl sm:text-3xl md:text-4xl font-extrabold tracking-tight text-blue-900 leading-snug">
+              <h1 className="text-xl sm:text-3xl md:text-4xl font-extrabold tracking-tight text-blue-900 leading-tight md:leading-snug">
                 Direct Networking, Company Jobs, Internships &amp; Student Gigs
                 —{" "}
                 <span className="text-emerald-600">
@@ -1026,10 +1026,10 @@ export default function LandingPage({
                 </span>
               </h1>
 
-              <p className="mt-2 text-gray-700 text-sm sm:text-base md:text-lg leading-relaxed">
+              <p className="mt-1.5 sm:mt-2 text-gray-700 text-xs sm:text-sm md:text-[15px] leading-snug sm:leading-relaxed">
                 Built for{" "}
                 <span className="font-semibold text-blue-900">
-                  high school &amp; college students and early-career
+                  high school &amp; college students and all early-career
                   professionals (0–5 yrs)
                 </span>
                 . We list internships, entry-level roles, and part-time &amp;
@@ -1037,30 +1037,31 @@ export default function LandingPage({
                 <span className="font-semibold text-blue-900">
                   before they hit other job boards
                 </span>
-                —so you can apply early, connect with companies looking for you
-                now, and get matched to{" "}
+                —so you can apply early, connect with companies looking for
+                specifically you right now, and also get matched to our list of{" "}
                 <span className="font-semibold text-blue-900">
-                  partner company pipelines all year long
+                  partner company role pipelines all year long until you get an
+                  interview
                 </span>
                 .
               </p>
 
-              <p className="mt-3 text-xs sm:text-sm md:text-base font-semibold text-emerald-700">
+              <p className="hidden sm:block mt-2.5 text-xs md:text-sm font-semibold text-emerald-700">
                 Fresh direct-from-company roles added daily—be an early
                 applicant on every opportunity and connect with hiring teams.
               </p>
 
-              <div className="mt-4 flex flex-wrap justify-center md:justify-start gap-2.5">
+              <div className="mt-3 sm:mt-4 flex flex-wrap justify-center md:justify-start gap-2">
                 <button
                   type="button"
                   onClick={() => openAuthModal("signup")}
-                  className="rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold px-4 py-2.5 shadow-sm"
+                  className="rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-semibold px-4 py-2 sm:py-2.5 shadow-sm"
                 >
                   Join &amp; Apply Early Free →
                 </button>
                 <a
                   href="/jobs"
-                  className="rounded-lg border border-blue-900 text-blue-900 hover:bg-blue-50 text-sm font-semibold px-4 py-2.5"
+                  className="rounded-lg border border-blue-900 text-blue-900 hover:bg-blue-50 text-xs sm:text-sm font-semibold px-4 py-2 sm:py-2.5"
                 >
                   Browse All Jobs
                 </a>
