@@ -1,7 +1,7 @@
 import React, { useRef, useState } from "react";
 import { apiFetch } from "../../apiClient";
 
-type Summary = { added: number; closed: number; failed: string[]; preview: string[] };
+type Summary = { added: number; closed: number; failed: string[]; preview: string[]; skippedWorkday?: number };
 
 const JOB_LIMIT = 100; // stop after about this many new jobs; click again for the next batch
 const GROUPS = ["Tech & AI", "Healthcare & Science", "Finance, Accounting & Insurance", "Engineering, Manufacturing & Energy", "Media, Marketing & Entertainment", "Retail, Food & Transportation", "Education, Government & Nonprofit", "Other industries"];
@@ -24,7 +24,7 @@ export default function CompanyJobImportPage() {
     }
     setRunning(true);
     stopRef.current = false;
-    const all: Summary = { added: 0, closed: 0, failed: [], preview: [] };
+    const all: Summary = { added: 0, closed: 0, failed: [], preview: [], skippedWorkday: 0 };
     setSummary(all);
     let offset: number | null = startAt;
     setMessage("Starting...");
@@ -39,18 +39,11 @@ export default function CompanyJobImportPage() {
         if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
         all.added += data.added;
         all.closed += data.closed;
+        all.skippedWorkday = (all.skippedWorkday || 0) + (data.skippedWorkday || 0);
         all.failed = [...all.failed, ...data.failed];
         all.preview = [...all.preview, ...data.preview];
         setSummary({ ...all });
         offset = data.next;
-        if (data.blocked) {
-          setStartAt(offset ?? 0);
-          setMessage(
-            `The company site is limiting requests (HTTP 429), so I stopped at company ${offset} of ${data.total}. ` +
-            `Wait at least an hour, then click again to continue from there. ${all.added} jobs so far.`
-          );
-          return;
-        }
         setMessage(
           `Checked ${offset ?? data.total} of ${data.total} companies. ` +
           (dryRun ? `${all.added} new jobs found, nothing saved.` : `${all.added} added, ${all.closed} hidden.`)
@@ -123,6 +116,12 @@ export default function CompanyJobImportPage() {
         )}
       </div>
       {message && <p className="font-medium mb-3">{message}</p>}
+      {summary && !!summary.skippedWorkday && (
+        <p className="text-amber-700 mb-3">
+          {summary.skippedWorkday} Workday companies were skipped because Workday is limiting requests. Run this group
+          again later to include them.
+        </p>
+      )}
       {summary && summary.failed.length > 0 && (
         <div className="text-red-700 mb-3">
           <p>These companies could not be loaded:</p>
