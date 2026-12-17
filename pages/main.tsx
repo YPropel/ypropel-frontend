@@ -1036,18 +1036,15 @@ export default function LandingPage({
                 <span className="font-semibold text-blue-900">
                   before they hit other job boards
                 </span>
-                —so you can apply early, connect with companies looking for
-                specifically you right now, and also get matched to our list of{" "}
+                —so you can apply early, connect with companiesactively looking for someone like you right now, and  get matched into {" "}
                 <span className="font-semibold text-blue-900">
-                  partner company role pipelines all year long until you get an
-                  interview
+                  YPropel's partner company roles pipelines year-round until you land an interview.
                 </span>
                 .
               </p>
 
               <p className="hidden sm:block mt-2.5 text-xs md:text-sm font-semibold text-emerald-700">
-                Fresh direct-from-company roles added daily—be an early
-                applicant on every opportunity and connect with hiring teams.
+                Fresh direct-from-company roles added daily—be an early applicant on every opportunity and connect directly with hiring teams.
               </p>
 
               <div className="mt-3 sm:mt-4 flex flex-wrap justify-center md:justify-start gap-2">
