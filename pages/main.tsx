@@ -432,7 +432,10 @@ export default function LandingPage({
     });
 
     const opts = { theme: "outline", size: "large", width: 290 };
-    if (view === AuthView.Login || (view === AuthView.SignUp && !verificationSent)) {
+    if (
+      view === AuthView.Login ||
+      (view === AuthView.SignUp && !verificationSent)
+    ) {
       window.google.accounts.id.renderButton(targetEl, opts);
     }
   }, [view, verificationSent, showAuthModal]);
@@ -597,7 +600,11 @@ export default function LandingPage({
   // ---------- Helpers ----------
   const openAuthModal = (
     mode: "login" | "signup" = defaultAuthMode,
-    context?: { role?: string | null; jobId?: number | null; redirectTo?: string | null }
+    context?: {
+      role?: string | null;
+      jobId?: number | null;
+      redirectTo?: string | null;
+    }
   ) => {
     setSignUpError(null);
     setResendMessage(null);
@@ -1012,25 +1019,27 @@ export default function LandingPage({
               </div>
 
               <h1 className="text-2xl sm:text-3xl md:text-4xl font-extrabold tracking-tight text-blue-900 leading-snug">
-                Direct Company Jobs —{" "}
+                Direct Company Jobs, Internships &amp; Student Gigs —{" "}
                 <span className="text-emerald-600">
                   Apply First &amp; Land the Interview
                 </span>
               </h1>
 
               <p className="mt-2 text-gray-700 text-sm sm:text-base md:text-lg leading-relaxed">
-                We list internships and entry-level roles (0–5 yrs){" "}
+                We list internships, entry-level roles (0–5 yrs), and{" "}
                 <span className="font-semibold text-blue-900">
-                  directly from companies before they hit other job boards and
-                  platforms
+                  part-time &amp; hourly gigs for high school and college students
+                </span>{" "}
+                directly from companies{" "}
+                <span className="font-semibold text-blue-900">
+                  before they hit other job boards and platforms
                 </span>
-                . Pick your target roles so you can apply early, enter active
-                company pipelines, and get interviewed first.
+                . Apply early and get matched into active company pipelines.
               </p>
 
               <p className="mt-3 text-xs sm:text-sm md:text-base font-semibold text-emerald-700">
-                Fresh direct-from-company roles added daily—beat the crowd on
-                every application.
+                Fresh direct-from-company roles &amp; student gigs added daily—beat
+                the crowd on every application.
               </p>
 
               <div className="mt-4 flex flex-wrap justify-center md:justify-start gap-2.5">
@@ -1069,71 +1078,6 @@ export default function LandingPage({
         </div>
       </section>
 
-      {/* Active Company Pipelines Section */}
-      <section
-        id="pipelines"
-        className="bg-white border-t border-b border-gray-100"
-      >
-        <div className="mx-auto max-w-6xl px-4 py-10 space-y-6">
-          <div className="flex flex-col md:flex-row md:items-end md:justify-between gap-3">
-            <div>
-              <h2 className="text-2xl md:text-3xl font-bold text-blue-900">
-                Continuous Company Talent Pipelines
-              </h2>
-              <p className="mt-1 text-sm text-gray-700">
-                Select your target role categories in your profile to stay
-                visible for direct-from-company internships, entry-level roles,
-                and early-career openings (0–5 years experience) before they go
-                public elsewhere.
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => openAuthModal("signup")}
-              className="inline-flex items-center justify-center rounded-lg bg-blue-900 hover:bg-blue-950 text-white text-sm font-semibold px-5 py-2.5"
-            >
-              Set Your Target Roles →
-            </button>
-          </div>
-
-          <div className="grid gap-5 md:grid-cols-3">
-            {activePipelinesPreview.map((p) => (
-              <div
-                key={p.company}
-                className="rounded-xl border border-blue-100 bg-gray-50 p-5 flex flex-col justify-between"
-              >
-                <div>
-                  <span className="inline-block text-xs font-semibold px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
-                    {p.focus}
-                  </span>
-                  <h3 className="mt-3 text-base font-bold text-blue-900">
-                    {p.company}
-                  </h3>
-                  <p className="mt-1.5 text-xs text-gray-600">{p.note}</p>
-                  <div className="mt-3 flex flex-wrap gap-1.5">
-                    {p.roles.map((r) => (
-                      <span
-                        key={r}
-                        className="px-2 py-0.5 text-xs font-medium rounded-full bg-blue-50 text-blue-800 border border-blue-200"
-                      >
-                        {r}
-                      </span>
-                    ))}
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => handleLockedClick({ role: p.primaryRole })}
-                  className="mt-4 inline-flex items-center rounded-full bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold px-3.5 py-1.5 self-start"
-                >
-                  Get Matched →
-                </button>
-              </div>
-            ))}
-          </div>
-        </div>
-      </section>
-
       {/* Global content error bar if needed */}
       {contentError && (
         <div className="bg-red-50 text-red-700 text-sm text-center py-2">
@@ -1141,17 +1085,18 @@ export default function LandingPage({
         </div>
       )}
 
-      {/* Jobs – 3 categories stacked vertically BEFORE articles (no posted dates) */}
-      <section id="jobs" className="bg-gray-50">
+      {/* 1. Jobs FIRST – Internships, Entry-Level, and Part-Time / Student Gigs */}
+      <section id="jobs" className="bg-white border-t border-b border-gray-100">
         <div className="mx-auto max-w-6xl px-4 py-10 space-y-6">
           <div className="flex flex-col md:flex-row md:items-end md:justify-between gap-3">
             <div>
               <h2 className="text-2xl md:text-3xl font-bold text-blue-900">
-                Direct-from-company jobs — apply first
+                Direct-from-company jobs &amp; student gigs — apply first
               </h2>
               <p className="mt-1 text-sm text-gray-700">
-                Fresh internships, entry-level roles, and hourly jobs posted
-                direct from companies before they hit other job boards.
+                Fresh internships, entry-level roles, and part-time / hourly gigs
+                for high school and college students—posted before they hit other
+                job boards.
               </p>
             </div>
             <a
@@ -1166,7 +1111,7 @@ export default function LandingPage({
             <p className="text-sm text-gray-500">Loading jobs…</p>
           )}
 
-          {/* 3 vertical rows: internships, entry-level, hourly */}
+          {/* 3 vertical rows: internships, entry-level, hourly/gigs */}
           <div className="space-y-4">
             {/* Internships block – light green */}
             <div className="rounded-xl bg-emerald-50/80 p-4">
@@ -1228,7 +1173,7 @@ export default function LandingPage({
             {/* Entry-level block – light blue */}
             <div className="rounded-xl bg-blue-50/80 p-4">
               <h3 className="text-sm font-semibold text-blue-900 mb-3">
-                Entry-level roles
+                Entry-level roles (0–5 yrs)
               </h3>
               <div className="grid gap-3 md:grid-cols-3">
                 {entryLevelSample.slice(0, 3).map((job, idx) => {
@@ -1283,17 +1228,17 @@ export default function LandingPage({
               </div>
             </div>
 
-            {/* Hourly block – light amber */}
+            {/* Hourly & Student Gigs block – light amber */}
             <div className="rounded-xl bg-amber-50/80 p-4">
               <h3 className="text-sm font-semibold text-amber-900 mb-3">
-                Hourly &amp; part-time
+                Part-time &amp; hourly gigs (High School &amp; College)
               </h3>
               <div className="grid gap-3 md:grid-cols-3">
                 {hourlySample.slice(0, 3).map((job, idx) => {
                   const title =
                     job.title ||
                     job.position_name ||
-                    "Hourly / part-time job";
+                    "Part-time / hourly student gig";
                   const company = job.company || "Company";
                   const locationParts = [
                     job.city,
@@ -1308,7 +1253,7 @@ export default function LandingPage({
                       className="rounded-lg border border-amber-100 bg-white p-3 flex flex-col"
                     >
                       <div className="text-xs font-semibold inline-flex items-center px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 self-start">
-                        Hourly / Part-time
+                        Part-Time / Student Gig
                       </div>
                       <div className="mt-2 text-sm font-semibold text-blue-900 line-clamp-2">
                         {title}
@@ -1336,11 +1281,75 @@ export default function LandingPage({
                 })}
                 {hourlySample.length === 0 && !loadingContent && (
                   <p className="text-xs text-gray-500">
-                    No hourly / part-time jobs yet. New roles will appear here.
+                    No part-time or hourly gigs yet. New roles will appear here.
                   </p>
                 )}
               </div>
             </div>
+          </div>
+        </div>
+      </section>
+
+      {/* 2. Active Company Pipelines SECOND – catch visitors who want ongoing matching */}
+      <section
+        id="pipelines"
+        className="bg-gray-50 border-b border-gray-100"
+      >
+        <div className="mx-auto max-w-6xl px-4 py-10 space-y-6">
+          <div className="flex flex-col md:flex-row md:items-end md:justify-between gap-3">
+            <div>
+              <h2 className="text-2xl md:text-3xl font-bold text-blue-900">
+                Continuous Company Talent Pipelines
+              </h2>
+              <p className="mt-1 text-sm text-gray-700">
+                Don&apos;t see your exact role yet? Select your target role
+                categories to stay visible for upcoming internships, entry-level
+                roles, and student gigs before they go public elsewhere.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => openAuthModal("signup")}
+              className="inline-flex items-center justify-center rounded-lg bg-blue-900 hover:bg-blue-950 text-white text-sm font-semibold px-5 py-2.5"
+            >
+              Set Your Target Roles →
+            </button>
+          </div>
+
+          <div className="grid gap-5 md:grid-cols-3">
+            {activePipelinesPreview.map((p) => (
+              <div
+                key={p.company}
+                className="rounded-xl border border-blue-100 bg-white p-5 flex flex-col justify-between"
+              >
+                <div>
+                  <span className="inline-block text-xs font-semibold px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
+                    {p.focus}
+                  </span>
+                  <h3 className="mt-3 text-base font-bold text-blue-900">
+                    {p.company}
+                  </h3>
+                  <p className="mt-1.5 text-xs text-gray-600">{p.note}</p>
+                  <div className="mt-3 flex flex-wrap gap-1.5">
+                    {p.roles.map((r) => (
+                      <span
+                        key={r}
+                        className="px-2 py-0.5 text-xs font-medium rounded-full bg-blue-50 text-blue-800 border border-blue-200"
+                      >
+                        {r}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => handleLockedClick({ role: p.primaryRole })}
+                  className="mt-4 inline-flex items-center rounded-full bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold px-3.5 py-1.5 self-start"
+                >
+                  Get Matched →
+                </button>
+              </div>
+            ))}
           </div>
         </div>
       </section>
@@ -1491,8 +1500,8 @@ export default function LandingPage({
               (0–5 years)
             </li>
             <li>
-              Internships, entry-level &amp; hourly roles across tech, business,
-              marketing, and non-profits
+              Internships, entry-level &amp; part-time student gigs across tech,
+              business, marketing, and non-profits
             </li>
           </ul>
         </div>
@@ -1520,7 +1529,7 @@ export default function LandingPage({
             {
               icon: "⚡",
               title: "Apply First",
-              desc: "See internships and entry-level roles direct from companies before they hit other job boards.",
+              desc: "See internships, entry-level roles, and student gigs direct from companies before they hit other job boards.",
             },
             {
               icon: "🎯",
@@ -1618,7 +1627,7 @@ export default function LandingPage({
         <div className="mx-auto max-w-6xl px-4 py-12 grid md:grid-cols-2 gap-10 items-start">
           <div>
             <h2 className="text-3xl font-bold text-blue-900">
-              Hourly Jobs for High-School Students
+              Hourly Jobs &amp; Gigs for High-School &amp; College Students
             </h2>
             <p className="mt-3 text-gray-700">
               Flexible, student-safe listings to help you earn experience (and
@@ -1728,7 +1737,7 @@ export default function LandingPage({
               },
               {
                 title: "Built for Early-Career Talent",
-                desc: "Focused on students and early-career professionals (0–5 years) — not mid-career noise.",
+                desc: "Focused on high school & college students and early-career professionals (0–5 years) — not mid-career noise.",
               },
               {
                 title: "Active Company Pipelines",
@@ -1791,7 +1800,7 @@ export default function LandingPage({
               },
               {
                 q: "Why should I apply through YPropel?",
-                a: "We list jobs directly from companies before they hit other job boards and platforms, so applying first puts you at the front of the queue for interviews.",
+                a: "We list jobs, internships, and student gigs directly from companies before they hit other job boards and platforms, so applying first puts you at the front of the queue for interviews.",
               },
               {
                 q: "Who is YPropel for?",
@@ -1814,8 +1823,8 @@ export default function LandingPage({
                 a: "A clean video hub to host your short pitch—share it with employers and universities.",
               },
               {
-                q: "Do you list hourly jobs for HS students?",
-                a: "Yes. Curated, student-safe roles with simple applications.",
+                q: "Do you list part-time gigs & hourly jobs for students?",
+                a: "Yes. Curated, student-safe roles and gigs for both high school and college students with simple applications.",
               },
             ].map((item) => (
               <details key={item.q} className="p-5 group">
@@ -1869,7 +1878,8 @@ export default function LandingPage({
           </h2>
           <p className="mt-2 text-blue-100">
             Create your free profile and get matched directly with hiring teams
-            for student &amp; early-career opportunities (0–5 years).
+            for student gigs, internships &amp; early-career opportunities (0–5
+            years).
           </p>
           <button
             onClick={() => openAuthModal("signup")}
