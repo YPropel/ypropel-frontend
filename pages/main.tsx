@@ -643,7 +643,7 @@ export default function LandingPage({
     return text.slice(0, length) + "…";
   };
 
-  // ---- Job grouping helpers ----
+  // ---- Job grouping helpers (strictly real API matches per category) ----
   const normType = (job: Job) =>
     (job.job_type || "").toString().trim().toLowerCase();
 
@@ -671,7 +671,7 @@ export default function LandingPage({
         <div className="mb-3 rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-xs text-blue-900">
           <span className="font-semibold">Heads up:</span> Creating your free
           account saves <span className="font-semibold">{selectedRole}</span> as
-          your target role so you can apply first and get matched into matching
+          your target role so you can apply early and get matched into matching
           company pipelines &amp; alerts.
         </div>
       )}
@@ -1000,45 +1000,54 @@ export default function LandingPage({
         strategy="beforeInteractive"
       />
 
-      {/* Hero – single auth card rendered once for both mobile & desktop */}
+      {/* Hero – inline auth card visible on desktop right; modal on mobile so it doesn't sit in the middle of the page */}
       <section className="bg-gray-50">
         <div className="mx-auto max-w-6xl px-3.5 sm:px-4 pt-4 pb-8 md:pt-8 md:pb-12">
           <div className="grid grid-cols-1 md:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)] gap-6 md:gap-8 items-start">
             {/* LEFT SIDE – Headline & Value Prop */}
             <div className="w-full text-center md:text-left">
-              <div className="flex items-center justify-center md:justify-start gap-2.5 mb-2">
+              <div className="flex flex-col sm:flex-row items-center justify-center md:justify-start gap-2.5 mb-2">
                 <img
                   src="/ypropel-logo.png"
                   alt="YPropel"
                   className="h-10 w-auto sm:h-12 md:hidden"
                 />
                 <span className="inline-block rounded-full bg-blue-100 text-blue-900 text-[11px] sm:text-xs font-semibold px-2.5 py-1">
-                  Direct From Companies • Apply First Before Other Boards
+                  Student &amp; Early-Career Network • Connect With Hiring Teams
+                  &amp; Executives Hiring 0–5 Yrs
                 </span>
               </div>
 
               <h1 className="text-2xl sm:text-3xl md:text-4xl font-extrabold tracking-tight text-blue-900 leading-snug">
-                Direct Company Jobs, Internships &amp; Student Gigs —{" "}
+                Direct Networking, Company Jobs, Internships &amp; Student Gigs
+                —{" "}
                 <span className="text-emerald-600">
-                  Apply First &amp; Land the Interview
+                  Be an Early Applicant &amp; Land the Interview
                 </span>
               </h1>
 
               <p className="mt-2 text-gray-700 text-sm sm:text-base md:text-lg leading-relaxed">
-                We list internships, entry-level roles (0–5 yrs), and{" "}
+                Built for{" "}
                 <span className="font-semibold text-blue-900">
-                  part-time &amp; hourly gigs for high school and college students
-                </span>{" "}
-                directly from companies{" "}
-                <span className="font-semibold text-blue-900">
-                  before they hit other job boards and platforms
+                  high school &amp; college students and early-career
+                  professionals (0–5 yrs)
                 </span>
-                . Apply early and get matched into active company pipelines.
+                . We list internships, entry-level roles, and part-time &amp;
+                hourly gigs directly from companies{" "}
+                <span className="font-semibold text-blue-900">
+                  before they hit other job boards
+                </span>
+                —so you can apply early, connect with companies looking for you
+                now, and get matched to{" "}
+                <span className="font-semibold text-blue-900">
+                  partner company pipelines all year long
+                </span>
+                .
               </p>
 
               <p className="mt-3 text-xs sm:text-sm md:text-base font-semibold text-emerald-700">
-                Fresh direct-from-company roles &amp; student gigs added daily—beat
-                the crowd on every application.
+                Fresh direct-from-company roles added daily—be an early
+                applicant on every opportunity and connect with hiring teams.
               </p>
 
               <div className="mt-4 flex flex-wrap justify-center md:justify-start gap-2.5">
@@ -1047,7 +1056,7 @@ export default function LandingPage({
                   onClick={() => openAuthModal("signup")}
                   className="rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold px-4 py-2.5 shadow-sm"
                 >
-                  Join &amp; Apply First Free →
+                  Join &amp; Apply Early Free →
                 </button>
                 <a
                   href="/jobs"
@@ -1067,8 +1076,8 @@ export default function LandingPage({
               </div>
             </div>
 
-            {/* RIGHT SIDE (desktop) / BELOW HEADLINE (mobile) – Single Auth Card */}
-            <div className="flex justify-center md:justify-end w-full">
+            {/* RIGHT SIDE (desktop only) – Single Auth Card */}
+            <div className="hidden md:flex justify-end w-full">
               <div className="bg-white rounded-xl shadow-lg border border-gray-100 p-4 sm:p-5 w-full md:w-[350px]">
                 {!showAuthModal && renderAuthCard("hero")}
               </div>
@@ -1090,12 +1099,12 @@ export default function LandingPage({
           <div className="flex flex-col md:flex-row md:items-end md:justify-between gap-3">
             <div>
               <h2 className="text-2xl md:text-3xl font-bold text-blue-900">
-                Direct-from-company jobs &amp; student gigs — apply first
+                Direct-from-company jobs &amp; student gigs — apply early
               </h2>
               <p className="mt-1 text-sm text-gray-700">
-                Fresh internships, entry-level roles, and part-time / hourly gigs
-                for high school and college students—posted before they hit other
-                job boards.
+                Fresh internships, entry-level roles (0–5 yrs), and part-time /
+                hourly gigs for high school &amp; college students—posted before
+                they hit other job boards.
               </p>
             </div>
             <a
@@ -1156,7 +1165,7 @@ export default function LandingPage({
                         }
                         className="mt-3 inline-flex items-center rounded-full bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold px-3 py-1 self-start"
                       >
-                        Apply First →
+                        Apply Early →
                       </button>
                     </div>
                   );
@@ -1213,7 +1222,7 @@ export default function LandingPage({
                         }
                         className="mt-3 inline-flex items-center rounded-full bg-blue-900 hover:bg-blue-950 text-white text-[11px] font-semibold px-3 py-1 self-start"
                       >
-                        Apply First →
+                        Apply Early →
                       </button>
                     </div>
                   );
@@ -1273,7 +1282,7 @@ export default function LandingPage({
                         }
                         className="mt-3 inline-flex items-center rounded-full bg-amber-500 hover:bg-amber-600 text-white text-[11px] font-semibold px-3 py-1 self-start"
                       >
-                        Apply First →
+                        Apply Early →
                       </button>
                     </div>
                   );
@@ -1303,7 +1312,8 @@ export default function LandingPage({
               <p className="mt-1 text-sm text-gray-700">
                 Don&apos;t see your exact role yet? Select your target role
                 categories to stay visible for upcoming internships, entry-level
-                roles, and student gigs before they go public elsewhere.
+                roles, and student gigs all year long before they go public
+                elsewhere.
               </p>
             </div>
             <button
@@ -1496,7 +1506,7 @@ export default function LandingPage({
             </li>
             <li>
               Active company pipelines for students &amp; early-career talent
-              (0–5 years)
+              (0–5 years) all year long
             </li>
             <li>
               Internships, entry-level &amp; part-time student gigs across tech,
@@ -1527,13 +1537,13 @@ export default function LandingPage({
           {[
             {
               icon: "⚡",
-              title: "Apply First",
+              title: "Apply Early",
               desc: "See internships, entry-level roles, and student gigs direct from companies before they hit other job boards.",
             },
             {
               icon: "🎯",
               title: "Match Into Pipelines",
-              desc: "Get discovered inside ongoing company talent pools for 0–5 year roles.",
+              desc: "Get discovered inside ongoing company talent pools for 0–5 year roles all year long.",
             },
             {
               icon: "📚",
@@ -1731,7 +1741,7 @@ export default function LandingPage({
           <div className="mt-8 grid grid-cols-1 md:grid-cols-3 gap-6">
             {[
               {
-                title: "Direct From Companies — Apply First",
+                title: "Direct From Companies — Apply Early",
                 desc: "Roles hit YPropel directly from hiring teams before other job boards, so early applicants get noticed and interviewed faster.",
               },
               {
@@ -1740,7 +1750,7 @@ export default function LandingPage({
               },
               {
                 title: "Active Company Pipelines",
-                desc: "Get matched into ongoing talent pools and target roles — not just one-off job boards.",
+                desc: "Get matched into ongoing talent pools and target roles all year long — not just one-off job boards.",
               },
             ].map((b) => (
               <div key={b.title} className="p-6 bg-white border rounded-xl">
@@ -1799,7 +1809,7 @@ export default function LandingPage({
               },
               {
                 q: "Why should I apply through YPropel?",
-                a: "We list jobs, internships, and student gigs directly from companies before they hit other job boards and platforms, so applying first puts you at the front of the queue for interviews.",
+                a: "We list jobs, internships, and student gigs directly from companies before they hit other job boards and platforms, so applying early puts you at the front of the queue for interviews.",
               },
               {
                 q: "Who is YPropel for?",
@@ -1807,7 +1817,7 @@ export default function LandingPage({
               },
               {
                 q: "How do active company pipelines work?",
-                a: "Once you sign up and complete your profile with your target role categories, skills, and projects, YPropel and partner employers can match you into active talent pipelines.",
+                a: "Once you sign up and complete your profile with your target role categories, skills, and projects, YPropel and partner employers match you into active talent pipelines all year long.",
               },
               {
                 q: "How long does sign-up take?",
@@ -1873,12 +1883,12 @@ export default function LandingPage({
       <section className="bg-blue-900">
         <div className="mx-auto max-w-6xl px-4 py-12 text-center text-white">
           <h2 className="text-3xl font-extrabold">
-            Apply first — before jobs hit other boards
+            Be an early applicant — before jobs hit other boards
           </h2>
           <p className="mt-2 text-blue-100">
             Create your free profile and get matched directly with hiring teams
             for student gigs, internships &amp; early-career opportunities (0–5
-            years).
+            years) all year long.
           </p>
           <button
             onClick={() => openAuthModal("signup")}
