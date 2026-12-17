@@ -6,6 +6,7 @@ import Head from "next/head";
 import { apiFetch } from "../apiClient";
 import { EasyApplyModal } from "../components/EasyApplyModal";
 import { AuthModal } from "../components/AuthModal";
+import { AiResumeTailorButton } from "../components/AiResumeTailor";
 
 type Job = {
   id: number;
@@ -572,6 +573,15 @@ export default function JobsPage() {
                           Easy Apply on YPropel
                         </button>
                       )}
+
+                      <div className="mt-3">
+                        <AiResumeTailorButton
+                          job={{ id: job.id, title: job.title, company: job.company }}
+                          isGuest={isGuest}
+                          onRequireAuth={() => setAuthModalJob(job)}
+                          size="sm"
+                        />
+                      </div>
                     </div>
                   )}
                 </li>

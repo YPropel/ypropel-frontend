@@ -12,11 +12,14 @@ export default function StudentSubscribePage() {
     const token = localStorage.getItem("token");
     if (!token) throw new Error("No auth token found");
 
-    const res = await apiFetch("/subscriptions/create-checkout-session", {
+    // $8/month Student Premium (AI resume tailoring + mini courses)
+    const res = await apiFetch("/ai-resume/checkout", {
       method: "POST",
       headers: {
         "Authorization": `Bearer ${token}`,
+        "Content-Type": "application/json",
       },
+      body: JSON.stringify({ kind: "subscription" }),
     });
 
     if (!res.ok) throw new Error("Failed to create checkout session");
@@ -31,8 +34,11 @@ export default function StudentSubscribePage() {
 
   return (
     <div className="container mx-auto p-4">
-      <h1 className="text-3xl font-bold mb-6">Subscribe to Mini Courses</h1>
-      <p>Get unlimited access for just <strong>$4.99/month</strong>.</p>
+      <h1 className="text-3xl font-bold mb-6">YPropel Student Premium</h1>
+      <p>
+        AI resume tailoring for every job (with a gap analysis and interview guide), plus premium mini
+        courses, for just <strong>$8/month</strong>.
+      </p>
       {error && <p className="text-red-600">{error}</p>}
       <button
         onClick={handleSubscribe}

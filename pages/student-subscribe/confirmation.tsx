@@ -30,7 +30,11 @@ export default function SubscribeConfirmation() {
           // Update user premium status in your backend
           const updateRes = await apiFetch("/users/set-premium", {
             method: "POST",
-            headers: { Authorization: `Bearer ${token}` },
+            headers: {
+              Authorization: `Bearer ${token}`,
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({ sessionId: session_id }),
           });
           if (!updateRes.ok) throw new Error("Failed to update premium status");
         } else {

@@ -6,6 +6,7 @@ import Link from "next/link";
 import Head from "next/head";
 import { apiFetch } from "../apiClient";
 import { EasyApplyModal } from "../components/EasyApplyModal";
+import { AiResumeTailorButton } from "../components/AiResumeTailor";
 
 type Job = {
   id: number;
@@ -219,6 +220,15 @@ export default function JobDetailsPage() {
                   Easy Apply on YPropel
                 </button>
               )}
+              <AiResumeTailorButton
+                job={{ id: job.id, title: job.title, company: job.company }}
+                isGuest={isGuest}
+                onRequireAuth={() => {
+                  saveReturnTarget(jobReturnPath);
+                  router.push(signupHref);
+                }}
+                autoOpen={router.query.aiTailor === "1"}
+              />
             </div>
           </header>
 
