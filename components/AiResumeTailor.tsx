@@ -40,6 +40,20 @@ type Status = {
 
 type JobLite = { id: number; title: string; company?: string };
 
+// One shared status request per page (the jobs list has many buttons)
+let statusCache: Promise<Status | null> | null = null;
+function loadStatus(force = false): Promise<Status | null> {
+  if (typeof window === "undefined") return Promise.resolve(null);
+  const token = localStorage.getItem("token");
+  if (!token) return Promise.resolve(null);
+  if (!statusCache || force) {
+    statusCache = apiFetch("/ai-resume/status", { headers: { Authorization: `Bearer ${token}` } })
+      .then((r) => (r.ok ? r.json() : null))
+      .catch(() => null);
+  }
+  return statusCache;
+}
+
 const money = (cents: number) => `$${(cents / 100).toFixed(2).replace(/\.00$/, "")}`;
 
 // ------------------------------------------------------------------
@@ -59,10 +73,18 @@ export function AiResumeTailorButton({
   autoOpen?: boolean;
 }) {
   const [open, setOpen] = useState(false);
+  const [status, setStatus] = useState<Status | null>(null);
 
   useEffect(() => {
     if (autoOpen && !isGuest) setOpen(true);
   }, [autoOpen, isGuest]);
+
+  useEffect(() => {
+    if (!isGuest) loadStatus().then(setStatus);
+  }, [isGuest]);
+
+  // Guests get a free try once they sign up; members see it until they use it
+  const showFreeBadge = isGuest || (!!status && !status.isPremium && status.freeTrialAvailable);
 
   const cls =
     size === "sm"
@@ -75,14 +97,28 @@ export function AiResumeTailorButton({
         type="button"
         onClick={() => (isGuest ? onRequireAuth() : setOpen(true))}
         className={`${cls} bg-gradient-to-r from-purple-600 to-indigo-600 text-white hover:from-purple-700 hover:to-indigo-700 transition`}
-        title="Premium: tailor your resume to this job's keywords, plus a gap analysis and interview guide"
+        title="AI rewrites your resume for THIS job's keywords, plus a gap analysis and interview guide for this role"
       >
-        ✨ Tailor Resume with AI
-        <span className="ml-1 rounded bg-white/20 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide">
-          Premium
-        </span>
+        ✨ Tailor My Resume to This Job
+        {showFreeBadge ? (
+          <span className="ml-1 rounded bg-emerald-400 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-emerald-950">
+            1st try free
+          </span>
+        ) : (
+          <span className="ml-1 rounded bg-white/20 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide">
+            Premium
+          </span>
+        )}
       </button>
-      {open && <AiResumeTailorModal job={job} onClose={() => setOpen(false)} />}
+      {open && (
+        <AiResumeTailorModal
+          job={job}
+          onClose={() => {
+            setOpen(false);
+            loadStatus(true).then(setStatus);
+          }}
+        />
+      )}
     </>
   );
 }
@@ -244,7 +280,9 @@ export function AiResumeTailorModal({ job, onClose }: { job: JobLite; onClose: (
         {/* Header */}
         <div className="flex items-start justify-between gap-4 border-b px-6 py-4">
           <div>
-            <p className="text-xs font-semibold uppercase tracking-wide text-purple-700">✨ AI Resume Tailoring</p>
+            <p className="text-xs font-semibold uppercase tracking-wide text-purple-700">
+              ✨ Tailor your resume to this job
+            </p>
             <h2 className="text-lg font-bold text-blue-900">
               {job.title}
               {job.company ? <span className="font-normal text-gray-600"> · {job.company}</span> : null}
@@ -263,9 +301,18 @@ export function AiResumeTailorModal({ job, onClose }: { job: JobLite; onClose: (
           {/* STEP: upload */}
           {step === "upload" && (
             <div className="space-y-5">
+              {status && !status.isPremium && status.freeTrialAvailable && (
+                <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900">
+                  🎁 <strong>Your first tailoring is free.</strong> No payment needed. Try it on this job.
+                </div>
+              )}
               <p className="text-gray-700">
-                Upload your current resume. Our AI will rewrite it for <strong>this job</strong> using the role&apos;s
-                key ATS keywords, then give you a <strong>gap analysis</strong> and an <strong>interview guide</strong>.
+                Upload your current resume. Our AI will rewrite it specifically for{" "}
+                <strong>
+                  {job.title}
+                  {job.company ? ` at ${job.company}` : ""}
+                </strong>{" "}
+                using this role&apos;s key ATS keywords, then give you a <strong>gap analysis</strong> and an <strong>interview guide</strong>.
                 You review everything before downloading.
               </p>
               <div
@@ -305,7 +352,7 @@ export function AiResumeTailorModal({ job, onClose }: { job: JobLite; onClose: (
                   onClick={runTailor}
                   className="rounded-lg bg-purple-600 px-5 py-2.5 font-semibold text-white hover:bg-purple-700 disabled:opacity-50"
                 >
-                  Tailor my resume
+                  Tailor my resume to this job
                 </button>
               </div>
             </div>
