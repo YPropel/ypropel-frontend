@@ -660,9 +660,9 @@ export default function LandingPage({
 
   const getCategoryJobs = (arr: Job[], count: number) => arr.slice(0, count);
 
- const internshipSample = getCategoryJobs(internships, 6);
-const entryLevelSample = getCategoryJobs(entryLevel, 6);
-const hourlySample = getCategoryJobs(hourly, 6);
+  const internshipSample = getCategoryJobs(internships, 6);
+  const entryLevelSample = getCategoryJobs(entryLevel, 6);
+  const hourlySample = getCategoryJobs(hourly, 6);
 
   // Reusable auth card (unique Google container ID per placement)
   const renderAuthCard = (placement: "hero" | "modal") => (
@@ -994,37 +994,34 @@ const hourlySample = getCategoryJobs(hourly, 6);
   );
 
   return (
-    <>
+    <div className="w-full max-w-full overflow-x-hidden">
       <Script
         src="https://accounts.google.com/gsi/client"
         strategy="beforeInteractive"
       />
 
-      {/* Hero – inline auth card visible on desktop right; modal on mobile so it doesn't sit in the middle of the page */}
+      {/* Hero – inline auth card visible on desktop right; modal on mobile */}
       <section className="bg-gray-50">
-        <div className="mx-auto max-w-6xl px-3.5 sm:px-4 pt-3 pb-5 md:pt-8 md:pb-12">
+        <div className="mx-auto max-w-6xl px-3.5 sm:px-4 pt-3 pb-5 md:pt-8 md:pb-10">
           <div className="grid grid-cols-1 md:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)] gap-4 md:gap-8 items-start">
             {/* LEFT SIDE – Headline & Value Prop */}
             <div className="w-full text-center md:text-left">
-              <div className="flex flex-col sm:flex-row items-center justify-center md:justify-start gap-2 mb-2">
-               
-                <span className="inline-block rounded-full bg-blue-900 text-white text-xs sm:text-sm md:text-[15px] font-bold px-3.5 py-1.5 shadow-sm tracking-tight">
+              <div className="flex items-center justify-center md:justify-start mb-2">
+                <span className="inline-block rounded-xl sm:rounded-full bg-blue-900 text-white text-xs sm:text-sm md:text-[15px] font-bold px-3.5 py-1.5 shadow-sm tracking-tight">
                   Student &amp; Early-Career Network • Connect With Hiring Teams
                   &amp; Executives Hiring 0–5 Yrs
                 </span>
               </div>
 
-             <h1 className="text-xl sm:text-3xl md:text-4xl font-extrabold tracking-tight text-blue-900 leading-tight md:leading-snug">
+              <h1 className="text-2xl sm:text-3xl md:text-4xl font-extrabold tracking-tight text-blue-900 leading-tight md:leading-snug">
                 Direct Networking &amp; Jobs —{" "}
-                <span className="text-emerald-600">
-                  Be an Early Applicant
-                </span>
+                <span className="text-emerald-600">Be an Early Applicant</span>
               </h1>
 
-              <p className="mt-1.5 sm:mt-2 text-gray-700 text-xs sm:text-sm md:text-[15px] leading-snug sm:leading-relaxed">
+              <p className="mt-1.5 sm:mt-2 text-gray-700 text-sm md:text-[15px] leading-snug sm:leading-relaxed">
                 Built for{" "}
                 <span className="font-semibold text-blue-900">
-                  high school &amp; college students and all early-career
+                  high school &amp; college students and early-career
                   professionals (0–5 yrs)
                 </span>
                 . We list internships, entry-level roles, and part-time &amp;
@@ -1032,15 +1029,18 @@ const hourlySample = getCategoryJobs(hourly, 6);
                 <span className="font-semibold text-blue-900">
                   before they hit other job boards
                 </span>
-                —so you can apply early, connect with companies actively looking for someone like you right now, and  get matched into {" "}
+                —so you can apply early, connect with companies specifically
+                looking for you right now, and get matched into{" "}
                 <span className="font-semibold text-blue-900">
-                  YPropel's partner company roles pipelines year-round until you land an interview.
-                </span>
-                .
+                  YPropel&apos;s partner company list
+                </span>{" "}
+                pipelines year-round until you land an interview.
               </p>
 
               <p className="hidden sm:block mt-2.5 text-xs md:text-sm font-semibold text-emerald-700">
-                Fresh direct-from-company roles added daily—be an early applicant on every opportunity and connect directly with hiring teams.
+                Fresh direct-from-company roles added daily—be an early
+                applicant on every opportunity and connect directly with hiring
+                teams.
               </p>
 
               <div className="mt-3 sm:mt-4 flex flex-wrap justify-center md:justify-start gap-2">
@@ -1058,8 +1058,6 @@ const hourlySample = getCategoryJobs(hourly, 6);
                   Browse All Jobs
                 </a>
               </div>
-
-             
             </div>
 
             {/* RIGHT SIDE (desktop only) – Single Auth Card */}
@@ -1079,7 +1077,7 @@ const hourlySample = getCategoryJobs(hourly, 6);
         </div>
       )}
 
-    {/* 1. Jobs FIRST – Entry-Level, Internships, and Part-Time / Student Gigs */}
+      {/* 1. Jobs FIRST – Entry-Level, Internships, and Part-Time / Student Gigs */}
       <section
         id="jobs"
         className="bg-white border-t border-b border-gray-100 overflow-x-hidden"
@@ -1098,7 +1096,7 @@ const hourlySample = getCategoryJobs(hourly, 6);
                   <h3 className="text-sm font-semibold text-blue-900">
                     Entry-level roles (0–5 yrs)
                   </h3>
-                  <p className="text-[11px] text-blue-800/80">
+                  <p className="text-xs text-blue-800/80">
                     Active · Direct from company career sites, before other job
                     boards
                   </p>
@@ -1127,7 +1125,7 @@ const hourlySample = getCategoryJobs(hourly, 6);
                       <div className="text-xs font-semibold inline-flex items-center px-2 py-0.5 rounded-full bg-blue-100 text-blue-800 self-start">
                         Entry-level
                       </div>
-                      <div className="mt-2 text-sm font-semibold text-blue-900 line-clamp-2">
+                      <div className="mt-2 text-base md:text-sm font-semibold text-blue-900 line-clamp-2">
                         {title}
                       </div>
                       <div className="mt-1 text-xs text-gray-600">
@@ -1175,7 +1173,7 @@ const hourlySample = getCategoryJobs(hourly, 6);
                   <h3 className="text-sm font-semibold text-emerald-900">
                     Internships
                   </h3>
-                  <p className="text-[11px] text-emerald-800/80">
+                  <p className="text-xs text-emerald-800/80">
                     Active · Direct from company career sites, before other job
                     boards
                   </p>
@@ -1204,7 +1202,7 @@ const hourlySample = getCategoryJobs(hourly, 6);
                       <div className="text-xs font-semibold inline-flex items-center px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 self-start">
                         Internship
                       </div>
-                      <div className="mt-2 text-sm font-semibold text-blue-900 line-clamp-2">
+                      <div className="mt-2 text-base md:text-sm font-semibold text-blue-900 line-clamp-2">
                         {title}
                       </div>
                       <div className="mt-1 text-xs text-gray-600">
@@ -1251,7 +1249,7 @@ const hourlySample = getCategoryJobs(hourly, 6);
                   <h3 className="text-sm font-semibold text-amber-900">
                     Part-time &amp; hourly gigs (High School &amp; College)
                   </h3>
-                  <p className="text-[11px] text-amber-800/80">
+                  <p className="text-xs text-amber-800/80">
                     Active · Direct from company career sites, before other job
                     boards
                   </p>
@@ -1282,7 +1280,7 @@ const hourlySample = getCategoryJobs(hourly, 6);
                       <div className="text-xs font-semibold inline-flex items-center px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 self-start">
                         Part-Time / Student Gig
                       </div>
-                      <div className="mt-2 text-sm font-semibold text-blue-900 line-clamp-2">
+                      <div className="mt-2 text-base md:text-sm font-semibold text-blue-900 line-clamp-2">
                         {title}
                       </div>
                       <div className="mt-1 text-xs text-gray-600">
@@ -1346,7 +1344,7 @@ const hourlySample = getCategoryJobs(hourly, 6);
             <button
               type="button"
               onClick={() => openAuthModal("signup")}
-              className="inline-flex items-center justify-center rounded-lg bg-blue-900 hover:bg-blue-950 text-white text-sm font-semibold px-5 py-2.5"
+              className="inline-flex items-center justify-center self-start sm:self-auto rounded-lg bg-blue-900 hover:bg-blue-950 text-white text-sm font-semibold px-5 py-2.5"
             >
               Set Your Target Roles →
             </button>
@@ -1405,7 +1403,7 @@ const hourlySample = getCategoryJobs(hourly, 6);
             </div>
             <button
               onClick={() => openAuthModal("signup")}
-              className="inline-flex items-center justify-center rounded-lg bg-blue-900 hover:bg-blue-950 text-white text-sm font-semibold px-5 py-2.5"
+              className="inline-flex items-center justify-center self-start sm:self-auto rounded-lg bg-blue-900 hover:bg-blue-950 text-white text-sm font-semibold px-5 py-2.5"
             >
               Unlock All Articles →
             </button>
@@ -1416,7 +1414,7 @@ const hourlySample = getCategoryJobs(hourly, 6);
           )}
 
           <div className="grid gap-5 md:grid-cols-3">
-            {(articles || []).slice(0, 6).map((article) => (
+            {(articles || []).slice(0, 3).map((article) => (
               <div
                 key={article.id}
                 className="text-left rounded-xl border bg-gray-50 hover:border-emerald-500 hover:bg-white hover:shadow-sm transition flex flex-col overflow-hidden"
@@ -1470,7 +1468,7 @@ const hourlySample = getCategoryJobs(hourly, 6);
             </div>
             <button
               onClick={() => openAuthModal("signup")}
-              className="inline-flex items-center justify-center rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold px-5 py-2.5"
+              className="inline-flex items-center justify-center self-start sm:self-auto rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold px-5 py-2.5"
             >
               View All Events Free →
             </button>
@@ -1481,7 +1479,7 @@ const hourlySample = getCategoryJobs(hourly, 6);
           )}
 
           <div className="grid gap-5 md:grid-cols-3">
-            {(jobFairs || []).slice(0, 6).map((fair) => {
+            {(jobFairs || []).slice(0, 3).map((fair) => {
               const name = fair.name || fair.title || "Job Fair / Event";
               const location = fair.location || "Online / TBD";
               const date = formatDate(fair.start_datetime);
@@ -1963,6 +1961,6 @@ const hourlySample = getCategoryJobs(hourly, 6);
           </div>
         </div>
       </footer>
-    </>
+    </div>
   );
 }
