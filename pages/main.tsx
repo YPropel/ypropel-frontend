@@ -1079,35 +1079,26 @@ const hourlySample = getCategoryJobs(hourly, 6);
         </div>
       )}
 
-    {/* 1. Jobs FIRST – Entry-Level, Internships, and Part-Time / Student Gigs */}
-      <section
-        id="jobs"
-        className="bg-white border-t border-b border-gray-100 overflow-x-hidden"
-      >
+     {/* 1. Jobs FIRST – Entry-Level, Internships, and Part-Time / Student Gigs */}
+      <section id="jobs" className="bg-white border-t border-b border-gray-100">
         <div className="mx-auto max-w-6xl px-4 py-6 md:py-8 space-y-4">
           {loadingContent && (
             <p className="text-sm text-gray-500">Loading jobs…</p>
           )}
 
           {/* 3 vertical rows: entry-level, internships, hourly/gigs */}
-          <div className="space-y-4 min-w-0">
+          <div className="space-y-4">
             {/* Entry-level block – light blue (ON TOP) */}
-            <div className="rounded-xl bg-blue-50/80 p-4 overflow-hidden">
-              <div className="flex items-start justify-between gap-2 mb-3">
-                <div>
-                  <h3 className="text-sm font-semibold text-blue-900">
-                    Entry-level roles (0–5 yrs)
-                  </h3>
-                  <p className="text-[11px] text-blue-800/80">
-                    Active · Direct from company career sites, before other job
-                    boards
-                  </p>
-                </div>
-                <span className="text-[11px] font-medium text-blue-700 md:hidden shrink-0">
+            <div className="rounded-xl bg-blue-50/80 p-4">
+              <div className="flex items-center justify-between mb-3">
+                <h3 className="text-sm font-semibold text-blue-900">
+                  Entry-level roles (0–5 yrs)
+                </h3>
+                <span className="text-[11px] font-medium text-blue-700 md:hidden">
                   Swipe →
                 </span>
               </div>
-              <div className="flex w-full max-w-full overflow-x-auto gap-3 pb-2 snap-x snap-mandatory md:grid md:grid-cols-3 md:overflow-visible md:pb-0">
+              <div className="flex overflow-x-auto gap-3 pb-2 snap-x snap-mandatory md:grid md:grid-cols-3 md:overflow-visible md:pb-0">
                 {entryLevelSample.slice(0, 6).map((job, idx) => {
                   const title =
                     job.title || job.position_name || "Entry-level role";
@@ -1122,7 +1113,7 @@ const hourlySample = getCategoryJobs(hourly, 6);
                   return (
                     <div
                       key={`entry-${job.id}-${idx}`}
-                      className="w-[82%] shrink-0 snap-start md:w-auto md:shrink rounded-lg border border-blue-100 bg-white p-3 flex flex-col"
+                      className="min-w-[82%] snap-start md:min-w-0 rounded-lg border border-blue-100 bg-white p-3 flex flex-col"
                     >
                       <div className="text-xs font-semibold inline-flex items-center px-2 py-0.5 rounded-full bg-blue-100 text-blue-800 self-start">
                         Entry-level
@@ -1169,22 +1160,16 @@ const hourlySample = getCategoryJobs(hourly, 6);
             </div>
 
             {/* Internships block – light green */}
-            <div className="rounded-xl bg-emerald-50/80 p-4 overflow-hidden">
-              <div className="flex items-start justify-between gap-2 mb-3">
-                <div>
-                  <h3 className="text-sm font-semibold text-emerald-900">
-                    Internships
-                  </h3>
-                  <p className="text-[11px] text-emerald-800/80">
-                    Active · Direct from company career sites, before other job
-                    boards
-                  </p>
-                </div>
-                <span className="text-[11px] font-medium text-emerald-700 md:hidden shrink-0">
+            <div className="rounded-xl bg-emerald-50/80 p-4">
+              <div className="flex items-center justify-between mb-3">
+                <h3 className="text-sm font-semibold text-emerald-900">
+                  Internships
+                </h3>
+                <span className="text-[11px] font-medium text-emerald-700 md:hidden">
                   Swipe →
                 </span>
               </div>
-              <div className="flex w-full max-w-full overflow-x-auto gap-3 pb-2 snap-x snap-mandatory md:grid md:grid-cols-3 md:overflow-visible md:pb-0">
+              <div className="flex overflow-x-auto gap-3 pb-2 snap-x snap-mandatory md:grid md:grid-cols-3 md:overflow-visible md:pb-0">
                 {internshipSample.slice(0, 6).map((job, idx) => {
                   const title =
                     job.title || job.position_name || "Internship opportunity";
@@ -1199,7 +1184,7 @@ const hourlySample = getCategoryJobs(hourly, 6);
                   return (
                     <div
                       key={`intern-${job.id}-${idx}`}
-                      className="w-[82%] shrink-0 snap-start md:w-auto md:shrink rounded-lg border border-emerald-100 bg-white p-3 flex flex-col"
+                      className="min-w-[82%] snap-start md:min-w-0 rounded-lg border border-emerald-100 bg-white p-3 flex flex-col"
                     >
                       <div className="text-xs font-semibold inline-flex items-center px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 self-start">
                         Internship
@@ -1245,22 +1230,16 @@ const hourlySample = getCategoryJobs(hourly, 6);
             </div>
 
             {/* Hourly & Student Gigs block – light amber */}
-            <div className="rounded-xl bg-amber-50/80 p-4 overflow-hidden">
-              <div className="flex items-start justify-between gap-2 mb-3">
-                <div>
-                  <h3 className="text-sm font-semibold text-amber-900">
-                    Part-time &amp; hourly gigs (High School &amp; College)
-                  </h3>
-                  <p className="text-[11px] text-amber-800/80">
-                    Active · Direct from company career sites, before other job
-                    boards
-                  </p>
-                </div>
-                <span className="text-[11px] font-medium text-amber-700 md:hidden shrink-0">
+            <div className="rounded-xl bg-amber-50/80 p-4">
+              <div className="flex items-center justify-between mb-3">
+                <h3 className="text-sm font-semibold text-amber-900">
+                  Part-time &amp; hourly gigs (High School &amp; College)
+                </h3>
+                <span className="text-[11px] font-medium text-amber-700 md:hidden">
                   Swipe →
                 </span>
               </div>
-              <div className="flex w-full max-w-full overflow-x-auto gap-3 pb-2 snap-x snap-mandatory md:grid md:grid-cols-3 md:overflow-visible md:pb-0">
+              <div className="flex overflow-x-auto gap-3 pb-2 snap-x snap-mandatory md:grid md:grid-cols-3 md:overflow-visible md:pb-0">
                 {hourlySample.slice(0, 6).map((job, idx) => {
                   const title =
                     job.title ||
@@ -1277,7 +1256,7 @@ const hourlySample = getCategoryJobs(hourly, 6);
                   return (
                     <div
                       key={`hourly-${job.id}-${idx}`}
-                      className="w-[82%] shrink-0 snap-start md:w-auto md:shrink rounded-lg border border-amber-100 bg-white p-3 flex flex-col"
+                      className="min-w-[82%] snap-start md:min-w-0 rounded-lg border border-amber-100 bg-white p-3 flex flex-col"
                     >
                       <div className="text-xs font-semibold inline-flex items-center px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 self-start">
                         Part-Time / Student Gig
