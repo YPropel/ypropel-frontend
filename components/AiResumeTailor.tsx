@@ -138,6 +138,7 @@ export function AiResumeTailorModal({ job, onClose }: { job: JobLite; onClose: (
   const [tab, setTab] = useState<"resume" | "gaps" | "interview">("resume");
   const [confirmed, setConfirmed] = useState(false);
   const [downloading, setDownloading] = useState<"pdf" | "docx" | null>(null);
+  const [downloaded, setDownloaded] = useState(false);
   const [checkoutLoading, setCheckoutLoading] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -226,6 +227,7 @@ export function AiResumeTailorModal({ job, onClose }: { job: JobLite; onClose: (
       a.click();
       a.remove();
       URL.revokeObjectURL(url);
+      setDownloaded(true);
     } catch (e: any) {
       setError(e.message);
     } finally {
@@ -278,7 +280,7 @@ export function AiResumeTailorModal({ job, onClose }: { job: JobLite; onClose: (
     >
       <div className="relative w-full max-w-3xl rounded-2xl bg-white shadow-xl my-4">
         {/* Header */}
-        <div className="flex items-start justify-between gap-4 border-b px-6 py-4">
+        <div className="sticky top-0 z-10 flex items-start justify-between gap-4 rounded-t-2xl border-b bg-white px-6 py-4">
           <div>
             <p className="text-xs font-semibold uppercase tracking-wide text-purple-700">
               ✨ Tailor your resume to this job
@@ -289,7 +291,12 @@ export function AiResumeTailorModal({ job, onClose }: { job: JobLite; onClose: (
             </h2>
           </div>
           {step !== "working" && (
-            <button onClick={onClose} className="text-2xl leading-none text-gray-400 hover:text-gray-700" aria-label="Close">
+            <button
+              onClick={onClose}
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gray-100 text-2xl leading-none text-gray-600 hover:bg-gray-200 hover:text-gray-900"
+              aria-label="Close"
+              title="Close"
+            >
               ×
             </button>
           )}
@@ -617,10 +624,22 @@ export function AiResumeTailorModal({ job, onClose }: { job: JobLite; onClose: (
                   >
                     {downloading === "docx" ? "Preparing…" : "Download Word"}
                   </button>
-                  <span className="text-xs text-gray-500">
-                    Then use the Apply button on this job and attach your new resume.
-                  </span>
+                  <button
+                    onClick={onClose}
+                    className="ml-auto rounded-lg border border-gray-300 px-5 py-2.5 font-semibold text-gray-700 hover:bg-gray-50"
+                  >
+                    {downloaded ? "Done, close" : "Close"}
+                  </button>
                 </div>
+                {downloaded ? (
+                  <p className="rounded-lg bg-emerald-50 px-4 py-2 text-sm text-emerald-800">
+                    ✓ Downloaded! Close this window and click <strong>Apply</strong> on this job to attach your new resume.
+                  </p>
+                ) : (
+                  <p className="text-xs text-gray-500">
+                    After downloading, use the Apply button on this job and attach your new resume.
+                  </p>
+                )}
               </div>
             </div>
           )}
