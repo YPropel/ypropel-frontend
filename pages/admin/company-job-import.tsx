@@ -3,11 +3,12 @@ import { apiFetch } from "../../apiClient";
 
 type Summary = { added: number; closed: number; failed: string[]; preview: string[] };
 
+const JOB_LIMIT = 100; // stop after about this many new jobs; click again for the next batch
 const GROUPS = ["Tech & AI", "Healthcare & Science", "Finance, Accounting & Insurance", "Engineering, Manufacturing & Energy", "Media, Marketing & Entertainment", "Retail, Food & Transportation", "Education, Government & Nonprofit", "Other industries"];
 
 export default function CompanyJobImportPage() {
   const [running, setRunning] = useState(false);
-  const [mode, setMode] = useState<"early" | "hourly">("early");
+  const [mode, setMode] = useState<"internship" | "entry_level" | "hourly">("internship");
   const [maxDays, setMaxDays] = useState(1);
   const [group, setGroup] = useState(GROUPS[0]);
   const [startAt, setStartAt] = useState(0);
@@ -28,7 +29,7 @@ export default function CompanyJobImportPage() {
     let offset: number | null = startAt;
     setMessage("Starting...");
     try {
-      while (offset !== null && !stopRef.current) {
+      while (offset !== null && !stopRef.current && (dryRun || all.added < JOB_LIMIT)) {
         const res: Response = await apiFetch("/admin/jobs/company-import", {
           method: "POST",
           headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
@@ -42,13 +43,25 @@ export default function CompanyJobImportPage() {
         all.preview = [...all.preview, ...data.preview];
         setSummary({ ...all });
         offset = data.next;
+        if (data.blocked) {
+          setStartAt(offset ?? 0);
+          setMessage(
+            `The company site is limiting requests (HTTP 429), so I stopped at company ${offset} of ${data.total}. ` +
+            `Wait at least an hour, then click again to continue from there. ${all.added} jobs so far.`
+          );
+          return;
+        }
         setMessage(
           `Checked ${offset ?? data.total} of ${data.total} companies. ` +
           (dryRun ? `${all.added} new jobs found, nothing saved.` : `${all.added} added, ${all.closed} hidden.`)
         );
         if (offset !== null) setStartAt(offset);
       }
-      if (offset === null) setStartAt(0);
+      if (offset === null) {
+        setStartAt(0);
+      } else if (!stopRef.current && !dryRun && all.added >= JOB_LIMIT) {
+        setMessage(`Added ${all.added} jobs (limit ${JOB_LIMIT} per run). Click Import jobs again to continue from company ${offset}.`);
+      }
     } catch (err: any) {
       setMessage(`Stopped at company ${offset}: ${err.message}. Click again to continue from there.`);
     } finally {
@@ -65,8 +78,9 @@ export default function CompanyJobImportPage() {
       <label className="block mb-4">
         <span className="font-medium mr-2">Job type</span>
         <select value={mode} disabled={running} className="border rounded px-2 py-1"
-          onChange={(e) => { setMode(e.target.value as "early" | "hourly"); setSummary(null); setMessage(""); }}>
-          <option value="early">Internships and entry level</option>
+          onChange={(e) => { setMode(e.target.value as "internship" | "entry_level" | "hourly"); setSummary(null); setMessage(""); }}>
+          <option value="internship">Internships</option>
+          <option value="entry_level">Entry-level roles</option>
           <option value="hourly">Hourly and part-time</option>
         </select>
       </label>
