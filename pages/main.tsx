@@ -660,9 +660,9 @@ export default function LandingPage({
 
   const getCategoryJobs = (arr: Job[], count: number) => arr.slice(0, count);
 
-  const internshipSample = getCategoryJobs(internships, 3);
-  const entryLevelSample = getCategoryJobs(entryLevel, 3);
-  const hourlySample = getCategoryJobs(hourly, 3);
+ const internshipSample = getCategoryJobs(internships, 6);
+const entryLevelSample = getCategoryJobs(entryLevel, 6);
+const hourlySample = getCategoryJobs(hourly, 6);
 
   // Reusable auth card (unique Google container ID per placement)
   const renderAuthCard = (placement: "hero" | "modal") => (
@@ -1079,19 +1079,27 @@ export default function LandingPage({
         </div>
       )}
 
-      {/* 1. Jobs FIRST – Entry-Level, Internships, and Part-Time / Student Gigs */}
+     {/* 1. Jobs FIRST – Entry-Level, Internships, and Part-Time / Student Gigs */}
       <section id="jobs" className="bg-white border-t border-b border-gray-100">
         <div className="mx-auto max-w-6xl px-4 py-6 md:py-8 space-y-4">
-         
+          {loadingContent && (
+            <p className="text-sm text-gray-500">Loading jobs…</p>
+          )}
+
           {/* 3 vertical rows: entry-level, internships, hourly/gigs */}
           <div className="space-y-4">
-            {/* Entry-level block – light blue (NOW ON TOP) */}
+            {/* Entry-level block – light blue (ON TOP) */}
             <div className="rounded-xl bg-blue-50/80 p-4">
-              <h3 className="text-sm font-semibold text-blue-900 mb-3">
-                Entry-level roles (0–5 yrs)
-              </h3>
-              <div className="grid gap-3 md:grid-cols-3">
-                {entryLevelSample.slice(0, 3).map((job, idx) => {
+              <div className="flex items-center justify-between mb-3">
+                <h3 className="text-sm font-semibold text-blue-900">
+                  Entry-level roles (0–5 yrs)
+                </h3>
+                <span className="text-[11px] font-medium text-blue-700 md:hidden">
+                  Swipe →
+                </span>
+              </div>
+              <div className="flex overflow-x-auto gap-3 pb-2 snap-x snap-mandatory md:grid md:grid-cols-3 md:overflow-visible md:pb-0">
+                {entryLevelSample.slice(0, 6).map((job, idx) => {
                   const title =
                     job.title || job.position_name || "Entry-level role";
                   const company = job.company || "Company";
@@ -1105,7 +1113,7 @@ export default function LandingPage({
                   return (
                     <div
                       key={`entry-${job.id}-${idx}`}
-                      className="rounded-lg border border-blue-100 bg-white p-3 flex flex-col"
+                      className="min-w-[82%] snap-start md:min-w-0 rounded-lg border border-blue-100 bg-white p-3 flex flex-col"
                     >
                       <div className="text-xs font-semibold inline-flex items-center px-2 py-0.5 rounded-full bg-blue-100 text-blue-800 self-start">
                         Entry-level
@@ -1141,15 +1149,28 @@ export default function LandingPage({
                   </p>
                 )}
               </div>
+              <div className="mt-2.5 flex justify-end">
+                <a
+                  href="/jobs?type=entry"
+                  className="text-xs sm:text-sm font-semibold text-blue-900 hover:text-blue-700 hover:underline"
+                >
+                  Browse all entry-level roles →
+                </a>
+              </div>
             </div>
 
             {/* Internships block – light green */}
             <div className="rounded-xl bg-emerald-50/80 p-4">
-              <h3 className="text-sm font-semibold text-emerald-900 mb-3">
-                Internships
-              </h3>
-              <div className="grid gap-3 md:grid-cols-3">
-                {internshipSample.slice(0, 3).map((job, idx) => {
+              <div className="flex items-center justify-between mb-3">
+                <h3 className="text-sm font-semibold text-emerald-900">
+                  Internships
+                </h3>
+                <span className="text-[11px] font-medium text-emerald-700 md:hidden">
+                  Swipe →
+                </span>
+              </div>
+              <div className="flex overflow-x-auto gap-3 pb-2 snap-x snap-mandatory md:grid md:grid-cols-3 md:overflow-visible md:pb-0">
+                {internshipSample.slice(0, 6).map((job, idx) => {
                   const title =
                     job.title || job.position_name || "Internship opportunity";
                   const company = job.company || "Company";
@@ -1163,7 +1184,7 @@ export default function LandingPage({
                   return (
                     <div
                       key={`intern-${job.id}-${idx}`}
-                      className="rounded-lg border border-emerald-100 bg-white p-3 flex flex-col"
+                      className="min-w-[82%] snap-start md:min-w-0 rounded-lg border border-emerald-100 bg-white p-3 flex flex-col"
                     >
                       <div className="text-xs font-semibold inline-flex items-center px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 self-start">
                         Internship
@@ -1198,15 +1219,28 @@ export default function LandingPage({
                   </p>
                 )}
               </div>
+              <div className="mt-2.5 flex justify-end">
+                <a
+                  href="/jobs?type=internship"
+                  className="text-xs sm:text-sm font-semibold text-emerald-800 hover:text-emerald-600 hover:underline"
+                >
+                  Browse all internships →
+                </a>
+              </div>
             </div>
 
             {/* Hourly & Student Gigs block – light amber */}
             <div className="rounded-xl bg-amber-50/80 p-4">
-              <h3 className="text-sm font-semibold text-amber-900 mb-3">
-                Part-time &amp; hourly gigs (High School &amp; College)
-              </h3>
-              <div className="grid gap-3 md:grid-cols-3">
-                {hourlySample.slice(0, 3).map((job, idx) => {
+              <div className="flex items-center justify-between mb-3">
+                <h3 className="text-sm font-semibold text-amber-900">
+                  Part-time &amp; hourly gigs (High School &amp; College)
+                </h3>
+                <span className="text-[11px] font-medium text-amber-700 md:hidden">
+                  Swipe →
+                </span>
+              </div>
+              <div className="flex overflow-x-auto gap-3 pb-2 snap-x snap-mandatory md:grid md:grid-cols-3 md:overflow-visible md:pb-0">
+                {hourlySample.slice(0, 6).map((job, idx) => {
                   const title =
                     job.title ||
                     job.position_name ||
@@ -1222,7 +1256,7 @@ export default function LandingPage({
                   return (
                     <div
                       key={`hourly-${job.id}-${idx}`}
-                      className="rounded-lg border border-amber-100 bg-white p-3 flex flex-col"
+                      className="min-w-[82%] snap-start md:min-w-0 rounded-lg border border-amber-100 bg-white p-3 flex flex-col"
                     >
                       <div className="text-xs font-semibold inline-flex items-center px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 self-start">
                         Part-Time / Student Gig
@@ -1256,6 +1290,14 @@ export default function LandingPage({
                     No part-time or hourly gigs yet. New roles will appear here.
                   </p>
                 )}
+              </div>
+              <div className="mt-2.5 flex justify-end">
+                <a
+                  href="/jobs?type=hourly"
+                  className="text-xs sm:text-sm font-semibold text-amber-900 hover:text-amber-700 hover:underline"
+                >
+                  Browse all part-time &amp; hourly gigs →
+                </a>
               </div>
             </div>
           </div>
@@ -1353,7 +1395,7 @@ export default function LandingPage({
           )}
 
           <div className="grid gap-5 md:grid-cols-3">
-            {(articles || []).slice(0, 3).map((article) => (
+            {(articles || []).slice(0, 6).map((article) => (
               <div
                 key={article.id}
                 className="text-left rounded-xl border bg-gray-50 hover:border-emerald-500 hover:bg-white hover:shadow-sm transition flex flex-col overflow-hidden"
@@ -1418,7 +1460,7 @@ export default function LandingPage({
           )}
 
           <div className="grid gap-5 md:grid-cols-3">
-            {(jobFairs || []).slice(0, 3).map((fair) => {
+            {(jobFairs || []).slice(0, 6).map((fair) => {
               const name = fair.name || fair.title || "Job Fair / Event";
               const location = fair.location || "Online / TBD";
               const date = formatDate(fair.start_datetime);
