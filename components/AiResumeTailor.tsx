@@ -104,11 +104,11 @@ export function AiResumeTailorButton({
           <span className="ml-1 rounded bg-emerald-400 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-emerald-950">
             1st try free
           </span>
-        ) : (
+        ) : status ? (
           <span className="ml-1 rounded bg-white/20 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide">
-            Premium
+            {status.isPremium ? "Premium ✓" : "Premium"}
           </span>
-        )}
+        ) : null}
       </button>
       {open && (
         <AiResumeTailorModal
@@ -156,6 +156,15 @@ export function AiResumeTailorModal({ job, onClose }: { job: JobLite; onClose: (
       })
       .catch(() => {});
   }, [token]);
+
+  // Stop the job page behind the window from scrolling
+  useEffect(() => {
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = prev;
+    };
+  }, []);
 
   // Close on Escape
   useEffect(() => {
@@ -274,13 +283,13 @@ export function AiResumeTailorModal({ job, onClose }: { job: JobLite; onClose: (
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-start sm:items-center justify-center bg-black/50 p-2 sm:p-4 overflow-y-auto"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-2 sm:p-4"
       role="dialog"
       aria-modal="true"
     >
-      <div className="relative w-full max-w-3xl rounded-2xl bg-white shadow-xl my-4">
+      <div className="relative flex w-full max-w-3xl flex-col rounded-2xl bg-white shadow-xl max-h-[calc(100dvh-1rem)] sm:max-h-[92vh]">
         {/* Header */}
-        <div className="sticky top-0 z-10 flex items-start justify-between gap-4 rounded-t-2xl border-b bg-white px-6 py-4">
+        <div className="flex shrink-0 items-start justify-between gap-4 rounded-t-2xl border-b bg-white px-6 py-4">
           <div>
             <p className="text-xs font-semibold uppercase tracking-wide text-purple-700">
               ✨ Tailor your resume to this job
@@ -302,7 +311,7 @@ export function AiResumeTailorModal({ job, onClose }: { job: JobLite; onClose: (
           )}
         </div>
 
-        <div className="px-6 py-5">
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-6 py-5">
           {error && <div className="mb-4 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700">{error}</div>}
 
           {/* STEP: upload */}
@@ -389,11 +398,7 @@ export function AiResumeTailorModal({ job, onClose }: { job: JobLite; onClose: (
                     <h3 className="text-lg font-bold text-blue-900">
                       Student Premium · {money(status.pricing.premiumMonthly)}/month
                     </h3>
-                    <ul className="mt-2 space-y-1 text-sm text-gray-700">
-                      <li>✓ Up to {status.monthlyLimit} tailored resumes a month</li>
-                      <li>✓ Gap analysis &amp; interview guide for every job</li>
-                      <li>✓ Premium mini courses · cancel anytime</li>
-                    </ul>
+                    <PremiumBenefits monthlyLimit={status.monthlyLimit} />
                     <button
                       onClick={() => checkout("subscription")}
                       disabled={!!checkoutLoading}
@@ -482,7 +487,7 @@ export function AiResumeTailorModal({ job, onClose }: { job: JobLite; onClose: (
                     </details>
                   )}
                   <p className="text-xs text-gray-500">Review every line and edit anything that isn&apos;t accurate.</p>
-                  <div className="max-h-[50vh] overflow-y-auto rounded-xl border p-4 space-y-3">
+                  <div className="rounded-xl border p-4 space-y-3">
                     <input
                       value={resume.name}
                       onChange={(e) => updateResume((r) => (r.name = e.target.value))}
@@ -555,7 +560,7 @@ export function AiResumeTailorModal({ job, onClose }: { job: JobLite; onClose: (
               )}
 
               {tab === "gaps" && (
-                <div className="max-h-[55vh] overflow-y-auto space-y-4 text-sm">
+                <div className="space-y-4 text-sm">
                   <ListBlock title="✅ Requirements you already meet" items={result.gapAnalysis.matchedRequirements} />
                   <div>
                     <h4 className="mb-2 font-semibold text-blue-900">⚠️ Gaps to close</h4>
@@ -577,7 +582,7 @@ export function AiResumeTailorModal({ job, onClose }: { job: JobLite; onClose: (
               )}
 
               {tab === "interview" && (
-                <div className="max-h-[55vh] overflow-y-auto space-y-4 text-sm">
+                <div className="space-y-4 text-sm">
                   {result.interviewGuide.roleOverview && (
                     <p className="rounded-lg bg-blue-50 p-3 text-gray-800">{result.interviewGuide.roleOverview}</p>
                   )}
@@ -644,6 +649,98 @@ export function AiResumeTailorModal({ job, onClose }: { job: JobLite; onClose: (
             </div>
           )}
         </div>
+      </div>
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------
+// Shared Student Premium benefits list + a stand-alone upgrade window
+// (used by the Freelance page; reuse it for any future premium feature)
+// ------------------------------------------------------------------
+export function PremiumBenefits({ monthlyLimit = 30 }: { monthlyLimit?: number }) {
+  return (
+    <ul className="mt-2 space-y-1 text-sm text-gray-700">
+      <li>✓ Up to {monthlyLimit} tailored resumes a month</li>
+      <li>✓ Gap analysis &amp; interview guide for every job</li>
+      <li>✓ Post your freelance services on our Freelance page</li>
+      <li>✓ Same-day alerts when companies post jobs in your target role</li>
+      <li>
+        ✓ Personalized interview prep for the job you land an interview for{" "}
+        <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold uppercase text-amber-800">
+          Coming soon
+        </span>
+      </li>
+      <li>✓ Premium mini courses · cancel anytime</li>
+    </ul>
+  );
+}
+
+export async function fetchIsPremium(): Promise<boolean | null> {
+  const s = await loadStatus(true);
+  return s ? s.isPremium : null;
+}
+
+export function PremiumUpgradeModal({
+  title,
+  message,
+  returnPath,
+  onClose,
+}: {
+  title: string;
+  message: string;
+  returnPath: string;
+  onClose: () => void;
+}) {
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const subscribe = async () => {
+    const token = localStorage.getItem("token");
+    if (!token) return;
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await apiFetch("/ai-resume/checkout", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ kind: "subscription", returnPath }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.url) throw new Error(data.error || "Couldn't start checkout.");
+      window.location.href = data.url;
+    } catch (e: any) {
+      setError(e.message);
+      setLoading(false);
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true">
+      <div className="relative w-full max-w-lg rounded-2xl bg-white p-6 shadow-xl">
+        <button
+          onClick={onClose}
+          className="absolute right-4 top-4 flex h-9 w-9 items-center justify-center rounded-full bg-gray-100 text-2xl leading-none text-gray-600 hover:bg-gray-200"
+          aria-label="Close"
+        >
+          ×
+        </button>
+        <p className="text-xs font-bold uppercase tracking-wide text-purple-700">⭐ Student Premium</p>
+        <h2 className="mt-1 pr-10 text-xl font-bold text-blue-900">{title}</h2>
+        <p className="mt-2 text-gray-700">{message}</p>
+        {error && <p className="mt-3 rounded bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
+        <div className="mt-4 rounded-xl border-2 border-purple-500 p-5">
+          <h3 className="text-lg font-bold text-blue-900">Student Premium · $8/month</h3>
+          <PremiumBenefits />
+          <button
+            onClick={subscribe}
+            disabled={loading}
+            className="mt-4 w-full rounded-lg bg-purple-600 px-5 py-2.5 font-semibold text-white hover:bg-purple-700 disabled:opacity-50"
+          >
+            {loading ? "Redirecting…" : "Go Premium"}
+          </button>
+        </div>
+        <p className="mt-3 text-xs text-gray-500">Secure payment by Stripe. Cancel anytime.</p>
       </div>
     </div>
   );

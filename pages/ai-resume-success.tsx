@@ -9,6 +9,8 @@ import { apiFetch } from "../apiClient";
 export default function AiResumeSuccessPage() {
   const router = useRouter();
   const { session_id, job } = router.query;
+  const ret = typeof router.query.return === "string" ? router.query.return : "";
+  const returnPath = /^\/[a-zA-Z0-9\-_/?=&]*$/.test(ret) && !ret.startsWith("//") ? ret : "";
   const [state, setState] = useState<"loading" | "ok" | "pending" | "error">("loading");
   const [message, setMessage] = useState("");
 
@@ -35,7 +37,7 @@ export default function AiResumeSuccessPage() {
           setState("ok");
           const jobId = typeof job === "string" && /^\d+$/.test(job) ? job : null;
           setTimeout(() => {
-            router.replace(jobId ? `/jobs/${jobId}?aiTailor=1` : "/jobs");
+            router.replace(jobId ? `/jobs/${jobId}?aiTailor=1` : returnPath || "/jobs");
           }, 1500);
         } else if (tries++ < 5) {
           setState("pending");
@@ -49,7 +51,7 @@ export default function AiResumeSuccessPage() {
       }
     };
     confirm();
-  }, [router.isReady, session_id, job, router]);
+  }, [router.isReady, session_id, job, router, returnPath]);
 
   return (
     <main className="min-h-[60vh] grid place-items-center px-4">
@@ -58,7 +60,7 @@ export default function AiResumeSuccessPage() {
         {state === "ok" && (
           <>
             <h1 className="text-2xl font-bold text-blue-900">You&apos;re all set! ✨</h1>
-            <p className="text-gray-700">Taking you back to the job so you can tailor your resume…</p>
+            <p className="text-gray-700">Taking you back…</p>
           </>
         )}
         {state === "pending" && (

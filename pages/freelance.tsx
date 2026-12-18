@@ -1,6 +1,7 @@
 import React, { useState, useEffect, ChangeEvent } from "react";
 import AuthGuard from "../components/AuthGuard";
 import { apiFetch } from "../apiClient";
+import { PremiumUpgradeModal, fetchIsPremium } from "../components/AiResumeTailor";
 
 type ServiceType = {
   id: number;
@@ -62,6 +63,7 @@ export default function FreelancePage() {
   const [filterCities, setFilterCities] = useState<string[]>([]);
 
   const [loggedInUserId, setLoggedInUserId] = useState<number | null>(null);
+  const [showUpgrade, setShowUpgrade] = useState(false);
 
   useEffect(() => {
     if (typeof window !== "undefined") {
@@ -233,6 +235,10 @@ export default function FreelancePage() {
         body: JSON.stringify(body),
       });
 
+      if (res.status === 402) {
+        setShowUpgrade(true);
+        return;
+      }
       if (!res.ok) {
         const errorData = await res.json();
         throw new Error(errorData.error || "Failed to submit service");
@@ -315,7 +321,15 @@ export default function FreelancePage() {
         <div className="bg-blue-900 text-white p-4 rounded shadow flex justify-between items-center">
           <h1 className="text-2xl font-bold">Freelance Services</h1>
           <button
-            onClick={() => {
+            onClick={async () => {
+              // Adding a new service is Student Premium; browsing stays free
+              if (!showForm) {
+                const isPremium = await fetchIsPremium();
+                if (isPremium === false) {
+                  setShowUpgrade(true);
+                  return;
+                }
+              }
               resetForm();
               setShowForm(!showForm);
             }}
@@ -634,6 +648,14 @@ export default function FreelancePage() {
           </div>
         )}
       </div>
+      {showUpgrade && (
+        <PremiumUpgradeModal
+          title="Offer your services on YPropel"
+          message="Browsing freelancers is free. Posting your own freelance service is part of Student Premium."
+          returnPath="/freelance"
+          onClose={() => setShowUpgrade(false)}
+        />
+      )}
     </AuthGuard>
   );
 }
