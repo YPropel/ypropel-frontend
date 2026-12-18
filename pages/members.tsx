@@ -49,6 +49,7 @@ type Member = {
   target_roles?: string[];
   target_role_other?: string | null;
   resume_url?: string | null;
+  has_resume?: boolean;
 };
 
 const BEFORE_2015_VALUE = 2014;
@@ -107,6 +108,32 @@ export default function MembersDirectory() {
 
   const [chatWithMember, setChatWithMember] = useState<Member | null>(null);
   const [viewingMember, setViewingMember] = useState<Member | null>(null);
+  const [resumeLoadingId, setResumeLoadingId] = useState<number | null>(null);
+  const [showResumeUpgrade, setShowResumeUpgrade] = useState(false);
+
+  // Premium feature: only premium company accounts (and admins) can open resumes
+  const handleViewResume = async (member: Member) => {
+    const token = localStorage.getItem("token");
+    if (!token) return;
+    setResumeLoadingId(member.id);
+    try {
+      const res = await apiFetch(`/members/${member.id}/resume`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.status === 403) {
+        setShowResumeUpgrade(true);
+        return;
+      }
+      if (!res.ok || !data.resume_url) {
+        alert(data.error || "This resume is not available.");
+        return;
+      }
+      window.open(data.resume_url, "_blank", "noopener,noreferrer");
+    } finally {
+      setResumeLoadingId(null);
+    }
+  };
 
   useEffect(() => {
     const token = localStorage.getItem("token");
@@ -347,6 +374,17 @@ export default function MembersDirectory() {
                   >
                     View Profile
                   </button>
+                  {member.has_resume && (
+                    <button
+                      type="button"
+                      onClick={() => handleViewResume(member)}
+                      disabled={resumeLoadingId === member.id}
+                      className="bg-amber-500 text-white px-3 py-1 rounded hover:bg-amber-600 text-sm disabled:opacity-60"
+                      title="Premium feature for companies"
+                    >
+                      {resumeLoadingId === member.id ? "Opening..." : "★ View Resume"}
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => setChatWithMember(member)}
@@ -574,6 +612,37 @@ export default function MembersDirectory() {
               >
                 Close
               </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Premium upgrade modal for View Resume */}
+      {showResumeUpgrade && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex justify-center items-center z-50">
+          <div className="bg-white p-6 rounded-lg shadow-lg w-11/12 max-w-md">
+            <span className="inline-block text-xs font-semibold uppercase tracking-wider text-amber-700 bg-amber-50 px-3 py-1 rounded-full mb-3">
+              Premium for companies
+            </span>
+            <h2 className="text-xl font-bold text-[#001f3f]">Unlock member resumes</h2>
+            <p className="text-sm text-gray-600 mt-2">
+              Viewing resumes is part of the YPropel premium company plan. Upgrade to view resumes
+              and search the full Resume Database.
+            </p>
+            <div className="mt-5 flex justify-end gap-3">
+              <button
+                type="button"
+                onClick={() => setShowResumeUpgrade(false)}
+                className="border border-gray-300 text-gray-700 px-4 py-2 rounded hover:bg-gray-100 text-sm"
+              >
+                Not now
+              </button>
+              <a
+                href="/subscription"
+                className="bg-blue-600 text-white px-4 py-2 rounded hover:bg-blue-700 text-sm font-medium"
+              >
+                See company plans
+              </a>
             </div>
           </div>
         </div>

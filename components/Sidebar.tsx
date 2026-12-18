@@ -68,6 +68,7 @@ const sidebarMenu: { title: string; items: MenuItem[] }[] = [
         action: "viewCompanyProfile",
       },
       { label: "My Company Pools", href: "/company-pools", icon: <FaUsers /> },
+      { label: "Resume Database (Premium)", href: "/resume-database", icon: <FaFileUpload /> },
     ],
   },
   {

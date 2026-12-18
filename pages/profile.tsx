@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from "react";
 import { useRouter } from "next/router";
 import AuthGuard from "../components/AuthGuard";
 import { apiFetch } from "../apiClient";
+import ProfileResumeUpload from "../components/ProfileResumeUpload";
 
 type Member = {
   id: number;
@@ -1041,6 +1042,7 @@ export default function ProfilePage() {
   return (
     <AuthGuard>
       <div className="container mx-auto p-6">
+        <ProfileResumeUpload />
         <EditMemberForm
           memberId={loggedInMemberId}
           onUpdateSuccess={() => alert("Profile updated!")}
