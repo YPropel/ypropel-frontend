@@ -7,7 +7,6 @@ type Summary = {
 };
 
 const JOB_LIMIT = 100; // stop after about this many new jobs; click again for the next batch
-const RETRY_ROUNDS = 3; // times Workday companies are tried again after Workday asks us to slow down
 // Must match the names in ypropel-backend/src/services/roleGroups.json
 const GROUPS = [
   "Software Engineering",
@@ -19,7 +18,6 @@ const GROUPS = [
   "Business, Consulting & Operations",
 ];
 
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 export default function CompanyJobImportPage() {
   const [running, setRunning] = useState(false);
@@ -30,22 +28,26 @@ export default function CompanyJobImportPage() {
   const stopRef = useRef(false);
   const [message, setMessage] = useState("");
   const [summary, setSummary] = useState<Summary | null>(null);
-  const [waiting, setWaiting] = useState<string[]>([]);
+  const [waiting, setWaiting] = useState<[string, string][]>([]); // Workday companies that were busy
+  const [lastDryRun, setLastDryRun] = useState(true);
+  // Workday sites are slow and often refuse our server, so they can be left out for a quick run
+  const [includeWorkday, setIncludeWorkday] = useState(true);
 
-  async function run(dryRun: boolean) {
+  // retryList: run only these busy Workday companies again
+  async function run(dryRun: boolean, retryList?: [string, string][]) {
     const token = localStorage.getItem("token");
     if (!token) {
       setMessage("Please log in as an admin first.");
       return;
     }
     setRunning(true);
+    setLastDryRun(dryRun);
     setWaiting([]);
     stopRef.current = false;
     const all: Summary = { added: 0, closed: 0, failed: [], preview: [], skippedWorkday: 0 };
     setSummary(all);
     let offset: number | null = startAt;
-    let pending: [string, string][] = []; // Workday companies to try again
-    let waitMs = 0;
+    const pending: [string, string][] = []; // Workday companies to try again
     setMessage("Starting...");
 
     // Goes through one list of companies, two at a time. Returns false if it stopped early.
@@ -66,12 +68,10 @@ export default function CompanyJobImportPage() {
         for (const pair of (data.retryLater || []) as [string, string][]) {
           if (!pending.some(([, n]) => n === pair[1])) pending.push(pair);
         }
-        waitMs = Math.max(waitMs, data.workdayWaitMs || 0);
         setSummary({ ...all });
-        setWaiting(pending.map(([, n]) => n));
         offset = data.next;
         setMessage(
-          (retryRound ? `Retry ${retryRound}: ` : "") +
+          (retryRound ? "Busy Workday companies: " : "") +
           `Checked ${offset ?? data.total} of ${data.total} companies. ` +
           (dryRun ? `${all.added} new jobs found, nothing saved.` : `${all.added} added, ${all.closed} hidden.`)
         );
@@ -81,25 +81,15 @@ export default function CompanyJobImportPage() {
     };
 
     try {
-      const finished = await pass(mode === "hourly" ? "" : group, startAt, 0);
-      if (finished) setStartAt(0);
-
-      // Workday asked us to slow down: wait, then try those companies again (a few rounds)
-      for (let round = 1; finished && pending.length && round <= RETRY_ROUNDS && !stopRef.current; round++) {
-        if (!dryRun && all.added >= JOB_LIMIT) break;
-        const list = pending;
-        pending = [];
-        let left = Math.max(waitMs, 60000);
-        waitMs = 0;
-        while (left > 0 && !stopRef.current) {
-          setMessage(`Workday asked us to slow down. Trying ${list.length} Workday companies again in ${Math.ceil(left / 1000)} seconds...`);
-          await sleep(5000);
-          left -= 5000;
-        }
-        if (stopRef.current) { pending = list; break; }
-        await pass("retry::" + JSON.stringify(list), 0, round);
+      // No waiting: Workday companies that are busy are listed at the end with a "try again" button
+      if (retryList) {
+        await pass("retry::" + JSON.stringify(retryList), 0, 1);
+      } else {
+        const groupParam = (includeWorkday ? "" : "noworkday::") + (mode === "hourly" ? "" : group);
+        const finished = await pass(groupParam, startAt, 0);
+        if (finished) setStartAt(0);
       }
-      setWaiting(pending.map(([, n]) => n));
+      setWaiting(pending);
 
       if (stopRef.current) {
         setMessage(`Stopped. ${dryRun ? `${all.added} new jobs found.` : `${all.added} added, ${all.closed} hidden.`}`);
@@ -158,6 +148,11 @@ export default function CompanyJobImportPage() {
           onChange={(e) => setStartAt(Math.max(0, Number(e.target.value)))} />
         <span className="ml-2">companies</span>
       </label>
+      <label className="block mb-4">
+        <input type="checkbox" checked={includeWorkday} disabled={running} className="mr-2"
+          onChange={(e) => { setIncludeWorkday(e.target.checked); setStartAt(0); setSummary(null); setMessage(""); }} />
+        Include Workday companies (most banks, hospitals and big manufacturers; slower, and Workday is often busy)
+      </label>
       <div className="flex gap-3 mb-4">
         <button onClick={() => run(true)} disabled={running}
           className="px-4 py-2 rounded border border-blue-900 text-blue-900 disabled:opacity-50">
@@ -175,10 +170,16 @@ export default function CompanyJobImportPage() {
       </div>
       {message && <p className="font-medium mb-3">{message}</p>}
       {!running && waiting.length > 0 && (
-        <p className="text-amber-700 mb-3">
-          Workday was still busy for {waiting.length} companies ({waiting.slice(0, 8).join(", ")}
-          {waiting.length > 8 ? ", ..." : ""}). Run this job type again in about 15 minutes to include them.
-        </p>
+        <div className="text-amber-700 mb-3">
+          <p>
+            Workday was busy for {waiting.length} companies ({waiting.slice(0, 8).map(([, n]) => n).join(", ")}
+            {waiting.length > 8 ? ", ..." : ""}). Wait a few minutes, then try them again.
+          </p>
+          <button onClick={() => run(lastDryRun, waiting)}
+            className="mt-2 px-3 py-1 rounded border border-amber-700">
+            Try these {waiting.length} again
+          </button>
+        </div>
       )}
       {summary && summary.failed.length > 0 && (
         <div className="text-red-700 mb-3">
