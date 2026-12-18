@@ -7,6 +7,7 @@ import { apiFetch } from "../apiClient";
 import { EasyApplyModal } from "../components/EasyApplyModal";
 import { AuthModal } from "../components/AuthModal";
 import { AiResumeTailorButton } from "../components/AiResumeTailor";
+import { CareerjetHourlyJobs } from "../components/CareerjetHourlyJobs";
 
 type Job = {
   id: number;
@@ -618,7 +619,7 @@ export default function JobsPage() {
             }
           }}
         />
-
+ {currentType === "hourly" && <CareerjetHourlyJobs state={state} city={city} />}
         {easyApplyJob && (
           <EasyApplyModal
             job={easyApplyJob}
