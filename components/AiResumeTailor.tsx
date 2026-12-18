@@ -291,7 +291,7 @@ export function AiResumeTailorModal({ job, onClose }: { job: JobLite; onClose: (
         {/* Header */}
         <div className="flex shrink-0 items-start justify-between gap-4 rounded-t-2xl border-b bg-white px-6 py-4">
           <div>
-            <p className="text-xs font-semibold uppercase tracking-wide text-purple-700">
+            <p className="text-xs font-bold uppercase tracking-wide text-emerald-700">
               ✨ Tailor your resume to this job
             </p>
             <h2 className="text-lg font-bold text-blue-900">
@@ -396,7 +396,10 @@ export function AiResumeTailorModal({ job, onClose }: { job: JobLite; onClose: (
                   <div className="rounded-xl border-2 border-purple-500 p-5 sm:col-span-2">
                     <p className="text-xs font-bold uppercase tracking-wide text-purple-700">Best value</p>
                     <h3 className="text-lg font-bold text-blue-900">
-                      Student Premium · {money(status.pricing.premiumMonthly)}/month
+                      Student Premium · {money(status.pricing.premiumMonthly)}/month{" "}
+                      <span className="text-sm font-semibold text-emerald-700">
+                        (${(status.pricing.premiumMonthly / 100 / status.monthlyLimit).toFixed(2)}/job)
+                      </span>
                     </h3>
                     <PremiumBenefits monthlyLimit={status.monthlyLimit} />
                     <button
@@ -406,12 +409,18 @@ export function AiResumeTailorModal({ job, onClose }: { job: JobLite; onClose: (
                     >
                       {checkoutLoading === "subscription" ? "Redirecting…" : "Go Premium"}
                     </button>
+                    <p className="mt-2 text-center text-sm font-medium text-gray-700">Cancel anytime. No commitment.</p>
                   </div>
                 )}
                 {status.pricing.packs.map((p) => (
                   <div key={p.id} className="rounded-xl border p-5">
                     <h3 className="font-bold text-blue-900">
-                      {p.credits} job{p.credits > 1 ? "s" : ""} · {money(p.priceCents)}
+                      {p.credits} job{p.credits > 1 ? "s" : ""} · {money(p.priceCents)}{" "}
+                      {p.credits > 1 && (
+                        <span className="text-sm font-semibold text-gray-500">
+                          (${(p.priceCents / 100 / p.credits).toFixed(2)}/job)
+                        </span>
+                      )}
                     </h3>
                     <p className="mt-1 text-sm text-gray-600">One-time payment, no subscription.</p>
                     <button
@@ -671,7 +680,7 @@ export function PremiumBenefits({ monthlyLimit = 30 }: { monthlyLimit?: number }
           Coming soon
         </span>
       </li>
-      <li>✓ Premium mini courses · cancel anytime</li>
+      <li>✓ Premium mini courses</li>
     </ul>
   );
 }
@@ -730,7 +739,9 @@ export function PremiumUpgradeModal({
         <p className="mt-2 text-gray-700">{message}</p>
         {error && <p className="mt-3 rounded bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
         <div className="mt-4 rounded-xl border-2 border-purple-500 p-5">
-          <h3 className="text-lg font-bold text-blue-900">Student Premium · $8/month</h3>
+          <h3 className="text-lg font-bold text-blue-900">
+            Student Premium · $8/month <span className="text-sm font-semibold text-emerald-700">($0.27/job)</span>
+          </h3>
           <PremiumBenefits />
           <button
             onClick={subscribe}
@@ -739,8 +750,9 @@ export function PremiumUpgradeModal({
           >
             {loading ? "Redirecting…" : "Go Premium"}
           </button>
+          <p className="mt-2 text-center text-sm font-medium text-gray-700">Cancel anytime. No commitment.</p>
         </div>
-        <p className="mt-3 text-xs text-gray-500">Secure payment by Stripe. Cancel anytime.</p>
+        <p className="mt-3 text-xs text-gray-500">Secure payment by Stripe.</p>
       </div>
     </div>
   );
