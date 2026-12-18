@@ -203,7 +203,7 @@ export default function JobDetailsPage() {
                   onClick={() => setShowAuthModal(true)}
                   className="inline-flex items-center rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold px-5 py-3"
                 >
-                  Apply First (Free Account)
+                  Apply  First
                 </button>
               ) : hasExternalUrl ? (
                 <a
@@ -278,7 +278,7 @@ export default function JobDetailsPage() {
                     onClick={() => setShowAuthModal(true)}
                     className="inline-block rounded-lg bg-emerald-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700"
                   >
-                    Apply First (Free Account) →
+                    Apply First  
                   </button>
                 </div>
               </div>

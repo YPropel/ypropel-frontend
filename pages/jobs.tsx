@@ -496,7 +496,7 @@ export default function JobsPage() {
                           onClick={() => setAuthModalJob(job)}
                           className="rounded-lg bg-emerald-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700"
                         >
-                          Apply First
+                          Apply 
                         </button>
                       ) : (
                         <Link
@@ -530,19 +530,13 @@ export default function JobsPage() {
                       )}
 
                       {isGuest ? (
-                        <div className="rounded-lg border border-blue-100 bg-blue-50 px-4 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-                          <span className="text-xs font-medium text-blue-900">
-                            Create a free account to apply directly &amp; get
-                            early alerts for <strong>{job.company}</strong>.
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => setAuthModalJob(job)}
-                            className="shrink-0 rounded-md bg-emerald-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700 text-center"
-                          >
-                            Apply First (Free Account) →
-                          </button>
-                        </div>
+                                       <button
+                          type="button"
+                          onClick={() => setAuthModalJob(job)}
+                          className="inline-block bg-emerald-600 text-white px-4 py-2 rounded hover:bg-emerald-700 transition font-medium"
+                        >
+                          Apply
+                        </button>
                       ) : hasExternalUrl ? (
                         <a
                           href={job.apply_url!}
