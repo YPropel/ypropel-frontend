@@ -402,7 +402,7 @@ export default function JobsPage() {
             Clear
           </button>
         </div>
-{currentType === "hourly" && <CareerjetHourlyJobs state={state} city={city} />}
+
         {/* Jobs list */}
         {jobs.length === 0 ? (
           <p className="text-gray-500">No jobs found for the selected filters.</p>
