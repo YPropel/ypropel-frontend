@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import AuthGuard from "../components/AuthGuard";
 import { apiFetch } from "../apiClient";
+import { PremiumUpgradeModal } from "../components/AiResumeTailor";
 
 type MiniCourse = {
   id: number;
@@ -24,6 +25,8 @@ export default function MiniCoursesPage() {
   const [subscriptionId, setSubscriptionId] = useState<string | null>(null);
   const [userLoading, setUserLoading] = useState(true);
   const [showPremiumMessage, setShowPremiumMessage] = useState(false);
+  const [ownedCourseIds, setOwnedCourseIds] = useState<number[]>([]);
+  const [upgradeCourse, setUpgradeCourse] = useState<MiniCourse | null>(null);
 
   const [cancelLoading, setCancelLoading] = useState(false);
   const [cancelMessage, setCancelMessage] = useState("");
@@ -65,6 +68,15 @@ export default function MiniCoursesPage() {
         setIsPremium(data.is_premium === "t" || data.is_premium === true);
 
         setSubscriptionId(data.subscription_id || null);
+
+        // Courses bought one by one ($4.99, lifetime)
+        const owned = await apiFetch("/ai-resume/my-courses", {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        if (owned.ok) {
+          const o = await owned.json();
+          setOwnedCourseIds(Array.isArray(o.courseIds) ? o.courseIds : []);
+        }
       } catch {
         setIsPremium(false);
       } finally {
@@ -115,10 +127,22 @@ async function handleCancelSubscription() {
 }
 
 
+  // After buying a single course, Stripe sends members back with ?course=ID
+  useEffect(() => {
+    if (userLoading || loading || typeof window === "undefined") return;
+    const id = Number(new URLSearchParams(window.location.search).get("course"));
+    if (id && (isPremium || ownedCourseIds.includes(id))) {
+      openCourseDetail(id);
+      window.history.replaceState(null, "", "/mini-courses");
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [userLoading, loading, isPremium, ownedCourseIds]);
+
   // Open course detail
   async function openCourseDetail(id: number) {
     if (userLoading) return;
-    if (!isPremium) {
+    if (!isPremium && !ownedCourseIds.includes(id)) {
+      setUpgradeCourse(courses.find((c) => c.id === id) || null);
       setShowPremiumMessage(true);
       return;
     }
@@ -127,7 +151,14 @@ async function handleCancelSubscription() {
     setLoadingDetail(true);
     setDetailError(null);
     try {
-      const res = await apiFetch(`/mini-courses/${id}`);
+      const res = await apiFetch(`/mini-courses/${id}`, {
+        headers: { Authorization: `Bearer ${localStorage.getItem("token") || ""}` },
+      });
+      if (res.status === 402) {
+        setUpgradeCourse(courses.find((c) => c.id === id) || null);
+        setShowPremiumMessage(true);
+        return;
+      }
       if (!res.ok) throw new Error("Failed to fetch course details");
       const data = await res.json();
       setSelectedCourse(data);
@@ -136,10 +167,6 @@ async function handleCancelSubscription() {
     } finally {
       setLoadingDetail(false);
     }
-  }
-
-  function handleUpgrade() {
-    window.location.href = "/student-subscribe";
   }
 
   function closeModal() {
@@ -151,9 +178,6 @@ async function handleCancelSubscription() {
   if (loading) return <p>Loading courses...</p>;
   if (error) return <p className="text-red-600">Error: {error}</p>;
 
-  // DEBUG: Remove this console.log in production!
-  // console.log("isPremium:", isPremium, "subscriptionId:", subscriptionId);
-  console.log("isPremium:", isPremium, "subscriptionId:", subscriptionId);
 
   return (
     <AuthGuard>
@@ -187,27 +211,15 @@ async function handleCancelSubscription() {
           </div>
         )}
 
-        {/* Premium upgrade message */}
+        {/* Premium upgrade window (same $8 Student Premium offer as jobs & freelance) */}
         {showPremiumMessage && !isPremium && (
-          <div className="mb-4 p-4 bg-yellow-100 border border-yellow-400 text-yellow-800 rounded flex items-center justify-between">
-            <div>
-              This is a premium feature costing <strong>$4.99/month</strong>.{" "}
-              <button
-                onClick={handleUpgrade}
-                className="underline text-blue-600 hover:text-blue-800"
-              >
-                Upgrade now
-              </button>{" "}
-              to access all courses.
-            </div>
-            <button
-              onClick={() => setShowPremiumMessage(false)}
-              aria-label="Close message"
-              className="ml-4 font-bold text-xl leading-none"
-            >
-              &times;
-            </button>
-          </div>
+          <PremiumUpgradeModal
+            title="Unlock all mini courses"
+            message="Mini courses are part of Student Premium, together with AI resume tailoring and more. Or buy just this one course."
+            returnPath="/mini-courses"
+            singleCourse={upgradeCourse ? { id: upgradeCourse.id, title: upgradeCourse.title } : undefined}
+            onClose={() => setShowPremiumMessage(false)}
+          />
         )}
 
         {/* Courses list */}
@@ -234,7 +246,14 @@ async function handleCancelSubscription() {
                 </div>
               )}
 
-              <h2 className="text-2xl font-semibold mb-2">{course.title}</h2>
+              <h2 className="text-2xl font-semibold mb-2">
+                {course.title}
+                {!isPremium && ownedCourseIds.includes(course.id) && (
+                  <span className="ml-2 align-middle rounded bg-emerald-100 px-2 py-0.5 text-xs font-bold text-emerald-800">
+                    Owned ✓
+                  </span>
+                )}
+              </h2>
               <p className="text-gray-700 whitespace-pre-line mb-4">
                 {course.brief || course.description || "No brief available."}
               </p>

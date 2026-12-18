@@ -50,7 +50,10 @@ export default function AdminMiniCourses() {
   async function fetchCourses() {
     setLoading(true);
     try {
-      const res = await apiFetch("/mini-courses");
+      // Admin token so the list includes course content links for editing
+      const res = await apiFetch("/mini-courses", {
+        headers: { Authorization: `Bearer ${localStorage.getItem("token") || ""}` },
+      });
       if (!res.ok) throw new Error("Failed to fetch courses");
       const data = await res.json();
       setCourses(data);

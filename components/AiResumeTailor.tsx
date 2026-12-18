@@ -695,38 +695,45 @@ export function PremiumUpgradeModal({
   message,
   returnPath,
   onClose,
+  singleCourse,
 }: {
   title: string;
   message: string;
   returnPath: string;
   onClose: () => void;
+  /** Mini courses page: also offer this one course for a one-time price */
+  singleCourse?: { id: number; title: string; priceCents?: number };
 }) {
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState<null | "subscription" | "course">(null);
   const [error, setError] = useState<string | null>(null);
 
-  const subscribe = async () => {
+  const subscribe = async (kind: "subscription" | "course" = "subscription") => {
     const token = localStorage.getItem("token");
     if (!token) return;
-    setLoading(true);
+    setLoading(kind);
     setError(null);
     try {
       const res = await apiFetch("/ai-resume/checkout", {
         method: "POST",
         headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-        body: JSON.stringify({ kind: "subscription", returnPath }),
+        body: JSON.stringify(
+          kind === "course"
+            ? { kind: "mini_course", courseId: singleCourse?.id }
+            : { kind: "subscription", returnPath }
+        ),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data.url) throw new Error(data.error || "Couldn't start checkout.");
       window.location.href = data.url;
     } catch (e: any) {
       setError(e.message);
-      setLoading(false);
+      setLoading(null);
     }
   };
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true">
-      <div className="relative w-full max-w-lg rounded-2xl bg-white p-6 shadow-xl">
+      <div className="relative w-full max-w-lg max-h-[92vh] overflow-y-auto rounded-2xl bg-white p-6 shadow-xl">
         <button
           onClick={onClose}
           className="absolute right-4 top-4 flex h-9 w-9 items-center justify-center rounded-full bg-gray-100 text-2xl leading-none text-gray-600 hover:bg-gray-200"
@@ -744,14 +751,31 @@ export function PremiumUpgradeModal({
           </h3>
           <PremiumBenefits />
           <button
-            onClick={subscribe}
-            disabled={loading}
+            onClick={() => subscribe("subscription")}
+            disabled={!!loading}
             className="mt-4 w-full rounded-lg bg-purple-600 px-5 py-2.5 font-semibold text-white hover:bg-purple-700 disabled:opacity-50"
           >
-            {loading ? "Redirecting…" : "Go Premium"}
+            {loading === "subscription" ? "Redirecting…" : "Go Premium"}
           </button>
           <p className="mt-2 text-center text-sm font-medium text-gray-700">Cancel anytime. No commitment.</p>
         </div>
+        {singleCourse && (
+          <div className="mt-4 rounded-xl border p-5">
+            <h3 className="font-bold text-blue-900">
+              Just this course · {money(singleCourse.priceCents ?? 499)}
+            </h3>
+            <p className="mt-1 text-sm text-gray-600">
+              One-time payment for <strong>{singleCourse.title}</strong>, with lifetime access. No subscription.
+            </p>
+            <button
+              onClick={() => subscribe("course")}
+              disabled={!!loading}
+              className="mt-3 w-full rounded-lg border border-purple-600 px-4 py-2 font-semibold text-purple-700 hover:bg-purple-50 disabled:opacity-50"
+            >
+              {loading === "course" ? "Redirecting…" : "Buy this course"}
+            </button>
+          </div>
+        )}
         <p className="mt-3 text-xs text-gray-500">Secure payment by Stripe.</p>
       </div>
     </div>
