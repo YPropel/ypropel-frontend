@@ -1,20 +1,36 @@
 import React, { useRef, useState } from "react";
 import { apiFetch } from "../../apiClient";
 
-type Summary = { added: number; closed: number; failed: string[]; preview: string[]; skippedWorkday?: number };
+type Summary = {
+  added: number; closed: number; failed: string[]; preview: string[];
+  skippedWorkday?: number; retryLater?: [string, string][]; workdayWaitMs?: number;
+};
 
 const JOB_LIMIT = 100; // stop after about this many new jobs; click again for the next batch
-const GROUPS = ["Tech & AI", "Healthcare & Science", "Finance, Accounting & Insurance", "Engineering, Manufacturing & Energy", "Media, Marketing & Entertainment", "Retail, Food & Transportation", "Education, Government & Nonprofit", "Other industries"];
+const RETRY_ROUNDS = 3; // times Workday companies are tried again after Workday asks us to slow down
+// Must match the names in ypropel-backend/src/services/roleGroups.json
+const GROUPS = [
+  "Software Engineering",
+  "Data Science & AI",
+  "Engineering",
+  "Finance & Accounting",
+  "Marketing & Communications",
+  "Healthcare & Science",
+  "Business, Consulting & Operations",
+];
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 export default function CompanyJobImportPage() {
   const [running, setRunning] = useState(false);
   const [mode, setMode] = useState<"internship" | "entry_level" | "hourly">("internship");
-  const [maxDays, setMaxDays] = useState(1);
+  const [maxDays, setMaxDays] = useState(7);
   const [group, setGroup] = useState(GROUPS[0]);
   const [startAt, setStartAt] = useState(0);
   const stopRef = useRef(false);
   const [message, setMessage] = useState("");
   const [summary, setSummary] = useState<Summary | null>(null);
+  const [waiting, setWaiting] = useState<string[]>([]);
 
   async function run(dryRun: boolean) {
     const token = localStorage.getItem("token");
@@ -23,37 +39,74 @@ export default function CompanyJobImportPage() {
       return;
     }
     setRunning(true);
+    setWaiting([]);
     stopRef.current = false;
     const all: Summary = { added: 0, closed: 0, failed: [], preview: [], skippedWorkday: 0 };
     setSummary(all);
     let offset: number | null = startAt;
+    let pending: [string, string][] = []; // Workday companies to try again
+    let waitMs = 0;
     setMessage("Starting...");
-    try {
+
+    // Goes through one list of companies, two at a time. Returns false if it stopped early.
+    const pass = async (groupParam: string, from: number, retryRound: number) => {
+      offset = from;
       while (offset !== null && !stopRef.current && (dryRun || all.added < JOB_LIMIT)) {
         const res: Response = await apiFetch("/admin/jobs/company-import", {
           method: "POST",
           headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-          body: JSON.stringify({ dryRun, mode, maxDays, group, offset }),
+          body: JSON.stringify({ dryRun, mode, maxDays, group: groupParam, offset }),
         });
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
         all.added += data.added;
         all.closed += data.closed;
-        all.skippedWorkday = (all.skippedWorkday || 0) + (data.skippedWorkday || 0);
         all.failed = [...all.failed, ...data.failed];
         all.preview = [...all.preview, ...data.preview];
+        for (const pair of (data.retryLater || []) as [string, string][]) {
+          if (!pending.some(([, n]) => n === pair[1])) pending.push(pair);
+        }
+        waitMs = Math.max(waitMs, data.workdayWaitMs || 0);
         setSummary({ ...all });
+        setWaiting(pending.map(([, n]) => n));
         offset = data.next;
         setMessage(
+          (retryRound ? `Retry ${retryRound}: ` : "") +
           `Checked ${offset ?? data.total} of ${data.total} companies. ` +
           (dryRun ? `${all.added} new jobs found, nothing saved.` : `${all.added} added, ${all.closed} hidden.`)
         );
-        if (offset !== null) setStartAt(offset);
+        if (!retryRound && offset !== null) setStartAt(offset);
       }
-      if (offset === null) {
-        setStartAt(0);
-      } else if (!stopRef.current && !dryRun && all.added >= JOB_LIMIT) {
-        setMessage(`Added ${all.added} jobs (limit ${JOB_LIMIT} per run). Click Import jobs again to continue from company ${offset}.`);
+      return offset === null;
+    };
+
+    try {
+      const finished = await pass(mode === "hourly" ? "" : group, startAt, 0);
+      if (finished) setStartAt(0);
+
+      // Workday asked us to slow down: wait, then try those companies again (a few rounds)
+      for (let round = 1; finished && pending.length && round <= RETRY_ROUNDS && !stopRef.current; round++) {
+        if (!dryRun && all.added >= JOB_LIMIT) break;
+        const list = pending;
+        pending = [];
+        let left = Math.max(waitMs, 60000);
+        waitMs = 0;
+        while (left > 0 && !stopRef.current) {
+          setMessage(`Workday asked us to slow down. Trying ${list.length} Workday companies again in ${Math.ceil(left / 1000)} seconds...`);
+          await sleep(5000);
+          left -= 5000;
+        }
+        if (stopRef.current) { pending = list; break; }
+        await pass("retry::" + JSON.stringify(list), 0, round);
+      }
+      setWaiting(pending.map(([, n]) => n));
+
+      if (stopRef.current) {
+        setMessage(`Stopped. ${dryRun ? `${all.added} new jobs found.` : `${all.added} added, ${all.closed} hidden.`}`);
+      } else if (!dryRun && all.added >= JOB_LIMIT) {
+        setMessage(`Added ${all.added} jobs (limit ${JOB_LIMIT} per run). Click Import jobs again to continue.`);
+      } else {
+        setMessage(`Done. ${dryRun ? `${all.added} new jobs found, nothing saved.` : `${all.added} added, ${all.closed} hidden.`}`);
       }
     } catch (err: any) {
       setMessage(`Stopped at company ${offset}: ${err.message}. Click again to continue from there.`);
@@ -66,12 +119,14 @@ export default function CompanyJobImportPage() {
     <main className="max-w-3xl mx-auto p-6 bg-white rounded shadow my-10">
       <h1 className="text-2xl font-bold text-blue-900 mb-2">Company Career Page Import</h1>
       <p className="text-gray-600 mb-4">
-        Pulls new jobs from your company lists. Preview first.
+        Pulls new jobs from well-known companies. Only jobs that match the chosen job type are added. Preview first.
+        Imported jobs never create company profiles: a job is linked to a company page only if that company already
+        has one.
       </p>
       <label className="block mb-4">
-        <span className="font-medium mr-2">Job type</span>
+        <span className="font-medium mr-2">Job level</span>
         <select value={mode} disabled={running} className="border rounded px-2 py-1"
-          onChange={(e) => { setMode(e.target.value as "internship" | "entry_level" | "hourly"); setSummary(null); setMessage(""); }}>
+          onChange={(e) => { setMode(e.target.value as "internship" | "entry_level" | "hourly"); setStartAt(0); setSummary(null); setMessage(""); }}>
           <option value="internship">Internships</option>
           <option value="entry_level">Entry-level roles</option>
           <option value="hourly">Hourly and part-time</option>
@@ -84,16 +139,19 @@ export default function CompanyJobImportPage() {
           <option value={1}>In the last day</option>
           <option value={2}>In the last 2 days</option>
           <option value={7}>In the last 7 days</option>
+          <option value={30}>In the last 30 days</option>
           <option value={0}>Any time</option>
         </select>
       </label>
-      <label className="block mb-4">
-        <span className="font-medium mr-2">Company group</span>
-        <select value={group} disabled={running} className="border rounded px-2 py-1"
-          onChange={(e) => { setGroup(e.target.value); setStartAt(0); setSummary(null); setMessage(""); }}>
-          {GROUPS.map((g) => <option key={g} value={g}>{g}</option>)}
-        </select>
-      </label>
+      {mode !== "hourly" && (
+        <label className="block mb-4">
+          <span className="font-medium mr-2">Job type</span>
+          <select value={group} disabled={running} className="border rounded px-2 py-1"
+            onChange={(e) => { setGroup(e.target.value); setStartAt(0); setSummary(null); setMessage(""); }}>
+            {GROUPS.map((g) => <option key={g} value={g}>{g}</option>)}
+          </select>
+        </label>
+      )}
       <label className="block mb-4">
         <span className="font-medium mr-2">Skip the first</span>
         <input type="number" min={0} value={startAt} disabled={running} className="border rounded px-2 py-1 w-24"
@@ -116,10 +174,10 @@ export default function CompanyJobImportPage() {
         )}
       </div>
       {message && <p className="font-medium mb-3">{message}</p>}
-      {summary && !!summary.skippedWorkday && (
+      {!running && waiting.length > 0 && (
         <p className="text-amber-700 mb-3">
-          {summary.skippedWorkday} Workday companies were skipped because Workday is limiting requests. Run this group
-          again later to include them.
+          Workday was still busy for {waiting.length} companies ({waiting.slice(0, 8).join(", ")}
+          {waiting.length > 8 ? ", ..." : ""}). Run this job type again in about 15 minutes to include them.
         </p>
       )}
       {summary && summary.failed.length > 0 && (
