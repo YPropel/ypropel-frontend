@@ -6,6 +6,19 @@ type Summary = {
   skippedWorkday?: number; retryLater?: [string, string][]; workdayWaitMs?: number;
 };
 
+// Reads the server's answer. If the server sent a web page instead of data (usually: that part of the
+// backend is not deployed yet), say so in plain words instead of showing a JSON error.
+async function readJson(res: Response) {
+  const raw = await res.text();
+  try {
+    return JSON.parse(raw);
+  } catch {
+    throw new Error(res.status === 404
+      ? "The server doesn't have this feature yet. Check that the latest backend is pushed and Render finished deploying."
+      : `The server sent an unexpected answer (HTTP ${res.status}). Try again in a minute.`);
+  }
+}
+
 const JOB_LIMIT = 100; // stop after about this many new jobs; click again for the next batch
 // Must match the names in ypropel-backend/src/services/roleGroups.json
 const GROUPS = [
@@ -27,7 +40,10 @@ type SlowStatus = {
 
 // Slow Workday import: runs on the server, one Workday company every minute or two, so Workday lets it through.
 // It keeps going if this page is closed. Progress is read from the server every 10 seconds.
-function SlowWorkdayPanel({ mode, maxDays }: { mode: string; maxDays: number }) {
+function SlowWorkdayPanel() {
+  // Own choices, separate from the quick import above
+  const [mode, setMode] = useState<"internship" | "entry_level" | "hourly">("hourly");
+  const [maxDays, setMaxDays] = useState(0);
   const [status, setStatus] = useState<SlowStatus | null>(null);
   const [slowGroup, setSlowGroup] = useState("all");
   const [error, setError] = useState("");
@@ -41,7 +57,7 @@ function SlowWorkdayPanel({ mode, maxDays }: { mode: string; maxDays: number }) 
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
         body: body ? JSON.stringify(body) : undefined,
       });
-      const data = await res.json();
+      const data = await readJson(res);
       if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
       setStatus(data);
       setError("");
@@ -57,24 +73,37 @@ function SlowWorkdayPanel({ mode, maxDays }: { mode: string; maxDays: number }) 
   }, []);
 
   const running = !!status?.running;
-  const hoursLeft = status && running ? ((status.total - status.done) * 1.75) / 60 : 0;
+  const hoursLeft = status && running ? ((status.total - status.done) * (status.mode === "hourly" ? 9 : 2.5)) / 60 : 0;
 
   return (
     <section className="mt-10 pt-6 border-t">
       <h2 className="text-xl font-bold text-blue-900 mb-2">Slow Workday import (runs on the server)</h2>
       <p className="text-gray-600 mb-4">
-        For banks, hospitals and big manufacturers on Workday. It reads one company every minute or two so Workday
+        For stores, restaurants, banks, hospitals and big manufacturers on Workday. It reads one company every minute or two so Workday
         does not block it, and it keeps going after you close this page. All job types take several hours, so it is
-        best started in the evening. It uses the Job level and Posted choices above, and it stops if the server
-        restarts (for example after you deploy).
+        best started in the evening. It stops if the server restarts (for example after you deploy).
       </p>
       <div className="flex flex-wrap items-center gap-3 mb-3">
-        <select value={slowGroup} disabled={running} className="border rounded px-2 py-1"
-          onChange={(e) => setSlowGroup(e.target.value)}>
-          <option value="all">All job types</option>
-          {GROUPS.map((g) => <option key={g} value={g}>{g}</option>)}
+        <select value={mode} disabled={running} className="border rounded px-2 py-1"
+          onChange={(e) => setMode(e.target.value as "internship" | "entry_level" | "hourly")}>
+          <option value="hourly">Hourly and part-time</option>
+          <option value="internship">Internships</option>
+          <option value="entry_level">Entry-level roles</option>
         </select>
-        <button disabled={running || mode === "hourly"}
+        <select value={maxDays} disabled={running} className="border rounded px-2 py-1"
+          onChange={(e) => setMaxDays(Number(e.target.value))}>
+          <option value={0}>Posted any time</option>
+          <option value={30}>Posted in the last 30 days</option>
+          <option value={7}>Posted in the last 7 days</option>
+        </select>
+        {mode !== "hourly" && (
+          <select value={slowGroup} disabled={running} className="border rounded px-2 py-1"
+            onChange={(e) => setSlowGroup(e.target.value)}>
+            <option value="all">All job types</option>
+            {GROUPS.map((g) => <option key={g} value={g}>{g}</option>)}
+          </select>
+        )}
+        <button disabled={running}
           onClick={() => call("/admin/jobs/slow-workday/start", "POST", { mode, maxDays, group: slowGroup })}
           className="px-4 py-2 rounded bg-blue-900 text-white disabled:opacity-50">
           Start slow Workday import
@@ -86,14 +115,16 @@ function SlowWorkdayPanel({ mode, maxDays }: { mode: string; maxDays: number }) 
           </button>
         )}
       </div>
-      {mode === "hourly" && <p className="text-gray-600 mb-3">Choose Internships or Entry-level roles above to use this.</p>}
+      {mode === "hourly" && !running && (
+        <p className="text-gray-600 mb-3">Hourly and part-time: reads all 76 store, restaurant and warehouse employers (about 10 hours, up to 60 new jobs per employer each run).</p>
+      )}
       {error && <p className="text-red-700 mb-3">{error}</p>}
       {status && status.startedAt > 0 && (
         <div className="text-sm">
           <p className="font-medium mb-1">
             {running ? "Running" : "Not running"}: {status.done} of {status.total} companies checked,{" "}
             {status.added} jobs added{status.closed ? `, ${status.closed} hidden` : ""}
-            {" "}({status.group === "all" ? "all job types" : status.group}, {status.mode === "entry_level" ? "entry-level" : "internships"}).
+            {" "}({status.group === "all" ? "all job types" : status.group === "hourly" ? "store and service employers" : status.group}, {status.mode === "entry_level" ? "entry-level" : status.mode === "hourly" ? "hourly and part-time" : "internships"}).
           </p>
           {running && (
             <p className="mb-1">
@@ -155,7 +186,7 @@ export default function CompanyJobImportPage() {
           headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
           body: JSON.stringify({ dryRun, mode, maxDays, group: groupParam, offset }),
         });
-        const data = await res.json();
+        const data = await readJson(res);
         if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
         all.added += data.added;
         all.closed += data.closed;
@@ -290,7 +321,7 @@ export default function CompanyJobImportPage() {
           {summary.preview.map((p, i) => <li key={i}>{p}</li>)}
         </ul>
       )}
-      <SlowWorkdayPanel mode={mode} maxDays={maxDays} />
+      <SlowWorkdayPanel />
     </main>
   );
 }
