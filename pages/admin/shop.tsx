@@ -2,6 +2,7 @@
 /* eslint-disable @next/next/no-img-element */
 import React, { useState } from "react";
 import dynamic from "next/dynamic";
+import ShopBulkAdd from "../../components/ShopBulkAdd";
 
 // IMPORTANT: no-SSR so the Cloudinary widget is only touched client-side
 const UploadImageButton = dynamic(
@@ -95,6 +96,10 @@ export default function AdminShop() {
   return (
     <div className="max-w-3xl mx-auto p-6 space-y-6">
       <h1 className="text-2xl font-bold text-blue-900">Admin: Shop (Dorm Stuff)</h1>
+
+      <ShopBulkAdd />
+
+      <h2 className="text-xl font-semibold text-blue-900">Or add one product by hand</h2>
 
       {!canUpload && (
         <div className="rounded border border-amber-300 bg-amber-50 p-3 text-amber-900 text-sm">

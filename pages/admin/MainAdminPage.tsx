@@ -9,6 +9,7 @@ const adminPages = [
   { label: "News", href: "/admin/news" },
   { label: "Job Fairs", href: "/admin/job-fairs" },
   { label: "Mini-Courses", href: "/admin/mini-courses" },
+  { label: "Shop (Dorm Products)", href: "/admin/shop" },
   { label: "Summer Programs", href: "/admin/summer-programs" },
 ];
 
