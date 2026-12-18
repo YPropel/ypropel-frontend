@@ -1,4 +1,4 @@
-import React, { useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { apiFetch } from "../../apiClient";
 
 type Summary = {
@@ -18,6 +18,102 @@ const GROUPS = [
   "Business, Consulting & Operations",
 ];
 
+
+type SlowStatus = {
+  running: boolean; stopRequested: boolean; mode: string; group: string; total: number; done: number;
+  current: string; waitSeconds: number; added: number; closed: number; failed: string[]; gaveUp: string[];
+  startedAt: number; finishedAt: number; log: string[];
+};
+
+// Slow Workday import: runs on the server, one Workday company every minute or two, so Workday lets it through.
+// It keeps going if this page is closed. Progress is read from the server every 10 seconds.
+function SlowWorkdayPanel({ mode, maxDays }: { mode: string; maxDays: number }) {
+  const [status, setStatus] = useState<SlowStatus | null>(null);
+  const [slowGroup, setSlowGroup] = useState("all");
+  const [error, setError] = useState("");
+
+  async function call(path: string, method = "GET", body?: object) {
+    const token = localStorage.getItem("token");
+    if (!token) { setError("Please log in as an admin first."); return; }
+    try {
+      const res = await apiFetch(path, {
+        method,
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: body ? JSON.stringify(body) : undefined,
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+      setStatus(data);
+      setError("");
+    } catch (err: any) {
+      setError(err.message);
+    }
+  }
+
+  useEffect(() => {
+    call("/admin/jobs/slow-workday");
+    const timer = setInterval(() => call("/admin/jobs/slow-workday"), 10000);
+    return () => clearInterval(timer);
+  }, []);
+
+  const running = !!status?.running;
+  const hoursLeft = status && running ? ((status.total - status.done) * 1.75) / 60 : 0;
+
+  return (
+    <section className="mt-10 pt-6 border-t">
+      <h2 className="text-xl font-bold text-blue-900 mb-2">Slow Workday import (runs on the server)</h2>
+      <p className="text-gray-600 mb-4">
+        For banks, hospitals and big manufacturers on Workday. It reads one company every minute or two so Workday
+        does not block it, and it keeps going after you close this page. All job types take several hours, so it is
+        best started in the evening. It uses the Job level and Posted choices above, and it stops if the server
+        restarts (for example after you deploy).
+      </p>
+      <div className="flex flex-wrap items-center gap-3 mb-3">
+        <select value={slowGroup} disabled={running} className="border rounded px-2 py-1"
+          onChange={(e) => setSlowGroup(e.target.value)}>
+          <option value="all">All job types</option>
+          {GROUPS.map((g) => <option key={g} value={g}>{g}</option>)}
+        </select>
+        <button disabled={running || mode === "hourly"}
+          onClick={() => call("/admin/jobs/slow-workday/start", "POST", { mode, maxDays, group: slowGroup })}
+          className="px-4 py-2 rounded bg-blue-900 text-white disabled:opacity-50">
+          Start slow Workday import
+        </button>
+        {running && (
+          <button disabled={status?.stopRequested} onClick={() => call("/admin/jobs/slow-workday/stop", "POST")}
+            className="px-4 py-2 rounded border text-red-700 disabled:opacity-50">
+            {status?.stopRequested ? "Stopping..." : "Stop"}
+          </button>
+        )}
+      </div>
+      {mode === "hourly" && <p className="text-gray-600 mb-3">Choose Internships or Entry-level roles above to use this.</p>}
+      {error && <p className="text-red-700 mb-3">{error}</p>}
+      {status && status.startedAt > 0 && (
+        <div className="text-sm">
+          <p className="font-medium mb-1">
+            {running ? "Running" : "Not running"}: {status.done} of {status.total} companies checked,{" "}
+            {status.added} jobs added{status.closed ? `, ${status.closed} hidden` : ""}
+            {" "}({status.group === "all" ? "all job types" : status.group}, {status.mode === "entry_level" ? "entry-level" : "internships"}).
+          </p>
+          {running && (
+            <p className="mb-1">
+              {status.current ? `Reading ${status.current} now.` : status.waitSeconds ? `Next company in ${status.waitSeconds} seconds.` : ""}
+              {hoursLeft > 0.1 ? ` About ${hoursLeft < 1 ? "less than an hour" : `${Math.round(hoursLeft)} hours`} left.` : ""}
+            </p>
+          )}
+          {status.gaveUp.length > 0 && (
+            <p className="text-amber-700 mb-1">Workday stayed busy for: {status.gaveUp.join(", ")}.</p>
+          )}
+          {status.log.length > 0 && (
+            <ul className="list-disc ml-6 text-gray-700 max-h-64 overflow-auto">
+              {status.log.map((l, i) => <li key={i}>{l}</li>)}
+            </ul>
+          )}
+        </div>
+      )}
+    </section>
+  );
+}
 
 export default function CompanyJobImportPage() {
   const [running, setRunning] = useState(false);
@@ -194,6 +290,7 @@ export default function CompanyJobImportPage() {
           {summary.preview.map((p, i) => <li key={i}>{p}</li>)}
         </ul>
       )}
+      <SlowWorkdayPanel mode={mode} maxDays={maxDays} />
     </main>
   );
 }
