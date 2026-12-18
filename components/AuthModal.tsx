@@ -69,8 +69,8 @@ type AuthModalProps = {
 export const AuthModal: React.FC<AuthModalProps> = ({
   isOpen,
   initialMode = "signup",
-  contextTitle = "Create a free YPropel account to apply",
-  contextSubtitle = "Join free in seconds to apply to this role and get early alerts for similar openings.",
+  contextTitle = "Apply to this role",
+  contextSubtitle = "Enter your details to continue to the application.",
   pipelineRole = null,
   jobId = null,
   returnToPath = "/",
@@ -330,7 +330,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         </button>
 
         <span className="inline-block rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-semibold text-emerald-800">
-          Free Student &amp; Early-Career Access
+          Quick Apply
         </span>
         <h2 className="mt-2 text-lg font-bold text-blue-900 pr-6">
           {contextTitle}
@@ -352,7 +352,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 : "text-gray-500 hover:text-gray-700"
             }`}
           >
-            Sign Up Free
+            New here
           </button>
           <button
             type="button"
@@ -368,7 +368,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 : "text-gray-500 hover:text-gray-700"
             }`}
           >
-            Log In
+            I have an account
           </button>
         </div>
 
@@ -380,7 +380,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 We sent a verification link to{" "}
                 <span className="font-semibold">{signUpData.email}</span>.
                 Please verify your email first, then click{" "}
-                <strong>Log In</strong> above.
+                <strong>I have an account</strong> above to log in and finish applying.
               </p>
               <p className="rounded bg-amber-50 border border-amber-200 px-2.5 py-1.5 text-xs text-amber-900">
                 Check your <span className="font-semibold">spam or junk folder</span>{" "}
@@ -496,11 +496,21 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 </select>
 
                 <div className="rounded-lg border border-blue-100 bg-blue-50/80 px-3 py-2 text-[11px] leading-relaxed text-blue-900">
-                  <strong>Heads up:</strong> Creating your free account sets{" "}
+                  By continuing, you agree to sign up for a free YPropel account
+                  so you can track your applications. Your account sets{" "}
                   <span className="font-semibold">{roleLabel}</span> as a target
-                  role, adds you to similar role pipelines, and subscribes you to
-                  email alerts for matching openings. You can customize your
-                  target roles or unsubscribe anytime.
+                  role, adds you to similar role pipelines, and sends you email
+                  alerts for matching openings. You can change your target roles
+                  or unsubscribe anytime. You also agree to our{" "}
+                  <a
+                    href="/terms"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="font-semibold underline"
+                  >
+                    Terms
+                  </a>
+                  .
                 </div>
 
                 <input
@@ -524,8 +534,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   className="w-full bg-emerald-600 hover:bg-emerald-700 text-white py-2.5 rounded-lg font-semibold text-sm transition disabled:opacity-50"
                 >
                   {submitting
-                    ? "Creating account..."
-                    : "Create Free Account & Apply →"}
+                    ? "Continuing..."
+                    : "Continue to application →"}
                 </button>
               </form>
             </>
@@ -597,7 +607,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 disabled={submitting}
                 className="w-full bg-blue-900 hover:bg-blue-950 text-white py-2.5 rounded-lg font-semibold text-sm transition disabled:opacity-50"
               >
-                {submitting ? "Logging in..." : "Log In & Apply →"}
+                {submitting ? "Logging in..." : "Log in & continue to application →"}
               </button>
             </form>
           </>

@@ -290,10 +290,8 @@ export default function JobDetailsPage() {
       <AuthModal
         isOpen={showAuthModal}
         initialMode="signup"
-        contextTitle={`Apply to ${job.title}`}
-        contextSubtitle={`Create your free YPropel account to continue with ${
-          job.company || "this employer"
-        } and get early ${primaryCategory} alerts.`}
+        contextTitle={`Apply to ${job.company || job.title}`}
+        contextSubtitle={`Enter your details to continue to the ${job.title} application.`}
         pipelineRole={primaryCategory}
         jobId={job.id}
         returnToPath={jobReturnPath}

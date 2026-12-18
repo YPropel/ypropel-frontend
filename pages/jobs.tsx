@@ -588,17 +588,15 @@ export default function JobsPage() {
         <AuthModal
           isOpen={Boolean(authModalJob)}
           initialMode="signup"
-          contextTitle={
+         contextTitle={
             authModalJob
-              ? `Apply to ${authModalJob.title}`
-              : "Create your free YPropel account"
+              ? `Apply to ${authModalJob.company || authModalJob.title}`
+              : "Apply to this role"
           }
           contextSubtitle={
             authModalJob
-              ? `Sign up or log in right here to apply to ${
-                  authModalJob.company || "this role"
-                } and get early alerts.`
-              : "Create a free account to unlock direct apply links and early job alerts."
+              ? `Enter your details to continue to the ${authModalJob.title} application.`
+              : "Enter your details to continue to the application."
           }
           pipelineRole={authModalRole}
           jobId={authModalJob?.id ?? null}
