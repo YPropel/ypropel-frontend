@@ -54,6 +54,18 @@ function loadStatus(force = false): Promise<Status | null> {
   return statusCache;
 }
 
+// Tells the admin report that a member clicked the button. Never blocks the member.
+function trackClick(jobId: number) {
+  const token = localStorage.getItem("token");
+  if (!token) return;
+  apiFetch("/ai-resume/click", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ jobId }),
+    keepalive: true,
+  }).catch(() => {});
+}
+
 const money = (cents: number) => `$${(cents / 100).toFixed(2).replace(/\.00$/, "")}`;
 
 // ------------------------------------------------------------------
@@ -95,7 +107,11 @@ export function AiResumeTailorButton({
     <>
       <button
         type="button"
-        onClick={() => (isGuest ? onRequireAuth() : setOpen(true))}
+        onClick={() => {
+          if (isGuest) return onRequireAuth();
+          trackClick(job.id);
+          setOpen(true);
+        }}
         className={`${cls} bg-gradient-to-r from-purple-600 to-indigo-600 text-white hover:from-purple-700 hover:to-indigo-700 transition`}
         title="AI rewrites your resume for THIS job's keywords, plus a gap analysis and interview guide for this role"
       >

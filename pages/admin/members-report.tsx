@@ -47,6 +47,28 @@ interface RecentVisitRow {
   visitor_type: "member" | "guest";
 }
 
+interface ActivityCounts {
+  clicks: number;
+  click_members: number;
+  free_tries: number;
+  credit_purchases: number;
+  subscriptions: number;
+}
+
+interface MemberActivityRow {
+  user_id: number | string;
+  clicks: number;
+  last_click_at?: string | null;
+  free_try_at?: string | null;
+  credit_purchases: number;
+  plan_type?: "student" | "company" | null;
+  amount_cents?: number | null;
+  subscription_status?: string | null;
+  cancelling?: boolean | null;
+  started_at?: string | null;
+  ended_at?: string | null;
+}
+
 interface MembersReportResponse {
   range?: { from: string; to: string; mode: string };
   totalMembers: number;
@@ -59,6 +81,11 @@ interface MembersReportResponse {
     last30DaysMembers: number;
   };
   dailySignups?: DailySignupRow[];
+  activity?: {
+    totals: ActivityCounts & { active_subscriptions: number };
+    daily: (ActivityCounts & { day: string })[];
+    perMember: MemberActivityRow[];
+  } | null;
 }
 
 interface VisitorsReportResponse {
@@ -108,6 +135,32 @@ function formatDateTime(iso?: string | null): string {
     hour: "2-digit",
     minute: "2-digit",
   });
+}
+
+// "Free try used · Dec 28", "Clicked 2x, didn't finish" or a dash
+function resumeText(a?: MemberActivityRow): string {
+  if (!a) return "—";
+  const parts: string[] = [];
+  if (a.free_try_at) parts.push(`Free try used ${formatDateTime(a.free_try_at)}`);
+  else if (a.clicks > 0)
+    parts.push(`Clicked ${a.clicks}x, no free try yet (last ${formatDateTime(a.last_click_at)})`);
+  if (a.credit_purchases > 0) parts.push(`Bought credits ${a.credit_purchases}x`);
+  return parts.join(" · ") || "—";
+}
+
+function subscriptionText(a?: MemberActivityRow): string {
+  if (!a?.started_at) return "—";
+  const plan = a.plan_type === "company" ? "Employer plan" : "Premium";
+  const price = a.amount_cents ? ` $${(a.amount_cents / 100).toFixed(2).replace(/\.00$/, "")}/mo` : "";
+  const active = a.subscription_status === "active" || a.subscription_status === "trialing";
+  const state = a.ended_at
+    ? `ended ${formatDateTime(a.ended_at)}`
+    : a.cancelling
+    ? "cancelling"
+    : active
+    ? "active"
+    : String(a.subscription_status || "").replace(/_/g, " ");
+  return `${plan}${price}, ${state} · since ${formatDateTime(a.started_at)}`;
 }
 
 function downloadCsv(
@@ -237,8 +290,12 @@ export default function MembersReport() {
         memberVisits: number;
         uniqueMembers: number;
         signups: number;
+        clicks: number;
+        freeTries: number;
+        subscriptions: number;
       }
     >();
+    const noActivity = { clicks: 0, freeTries: 0, subscriptions: 0 };
 
     for (const v of visitorsData?.dailyVisits ?? []) {
       map.set(v.day, {
@@ -249,6 +306,7 @@ export default function MembersReport() {
         memberVisits: v.member_visits,
         uniqueMembers: v.unique_members,
         signups: 0,
+        ...noActivity,
       });
     }
 
@@ -265,12 +323,39 @@ export default function MembersReport() {
           memberVisits: 0,
           uniqueMembers: 0,
           signups: s.signups,
+          ...noActivity,
         });
       }
     }
 
+    for (const a of membersData?.activity?.daily ?? []) {
+      const row = map.get(a.day) ?? {
+        day: a.day,
+        totalVisits: 0,
+        guestVisits: 0,
+        uniqueGuests: 0,
+        memberVisits: 0,
+        uniqueMembers: 0,
+        signups: 0,
+        ...noActivity,
+      };
+      row.clicks = a.clicks;
+      row.freeTries = a.free_tries;
+      row.subscriptions = a.subscriptions;
+      map.set(a.day, row);
+    }
+
     return Array.from(map.values()).sort((a, b) => a.day.localeCompare(b.day));
   }, [visitorsData, membersData]);
+
+  const activityTotals = membersData?.activity?.totals;
+  const activityByMember = useMemo(
+    () =>
+      new Map(
+        (membersData?.activity?.perMember ?? []).map((a) => [String(a.user_id), a] as const)
+      ),
+    [membersData]
+  );
 
   const todayMax = toLocalDateStr();
 
@@ -450,6 +535,33 @@ export default function MembersReport() {
             subtext={`All-time members: ${membersData?.totalMembers ?? 0}`}
           />
         </div>
+
+        <div className="mt-3 grid sm:grid-cols-4 gap-3">
+          <Stat
+            label="Tailor My Resume Clicks"
+            value={activityTotals?.clicks ?? "N/A"}
+            subtext={`By ${activityTotals?.click_members ?? 0} signed-in members`}
+          />
+          <Stat
+            label="Free Tries Used"
+            value={activityTotals?.free_tries ?? "N/A"}
+            subtext="Uploaded a resume and got the result"
+          />
+          <Stat
+            label="New Subscriptions"
+            value={activityTotals?.subscriptions ?? "N/A"}
+            subtext={`Active now: ${activityTotals?.active_subscriptions ?? 0}`}
+          />
+          <Stat
+            label="Resume Credit Packs Bought"
+            value={activityTotals?.credit_purchases ?? "N/A"}
+            subtext="One-time purchases"
+          />
+        </div>
+        <p className="mt-2 text-[11px] text-slate-500">
+          Clicks are counted from the day click tracking was added. Free tries,
+          credits and subscriptions include earlier ones.
+        </p>
       </div>
 
       {/* Detailed Report Tabs */}
@@ -497,13 +609,16 @@ export default function MembersReport() {
                   <th className="py-2.5 px-4">Total Visits</th>
                   <th className="py-2.5 px-4">Guest Visits (Unique IPs)</th>
                   <th className="py-2.5 px-4">Member Visits (Unique)</th>
-                  <th className="py-2.5 pl-4">New Sign-Ups</th>
+                  <th className="py-2.5 px-4">New Sign-Ups</th>
+                  <th className="py-2.5 px-4">Resume Clicks</th>
+                  <th className="py-2.5 px-4">Free Tries Used</th>
+                  <th className="py-2.5 pl-4">New Subscriptions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {combinedDailyRows.length === 0 ? (
                   <tr>
-                    <td colSpan={5} className="py-6 text-center text-slate-500">
+                    <td colSpan={8} className="py-6 text-center text-slate-500">
                       No activity recorded in this range.
                     </td>
                   </tr>
@@ -526,8 +641,13 @@ export default function MembersReport() {
                           ({row.uniqueMembers} unique)
                         </span>
                       </td>
-                      <td className="py-2.5 pl-4 font-semibold text-blue-700">
+                      <td className="py-2.5 px-4 font-semibold text-blue-700">
                         {row.signups}
+                      </td>
+                      <td className="py-2.5 px-4">{row.clicks}</td>
+                      <td className="py-2.5 px-4">{row.freeTries}</td>
+                      <td className="py-2.5 pl-4 font-semibold text-emerald-700">
+                        {row.subscriptions}
                       </td>
                     </tr>
                   ))
@@ -695,12 +815,14 @@ export default function MembersReport() {
                 onClick={() =>
                   downloadCsv(
                     `members-${memberScope}-${from}-to-${to}.csv`,
-                    ["ID", "Name", "Email", "Joined"],
+                    ["ID", "Name", "Email", "Joined", "Tailor My Resume", "Subscription"],
                     (membersData?.members ?? []).map((m) => [
                       m.id,
                       m.name || "",
                       m.email,
                       m.created_at || "",
+                      resumeText(activityByMember.get(String(m.id))),
+                      subscriptionText(activityByMember.get(String(m.id))),
                     ])
                   )
                 }
@@ -717,13 +839,15 @@ export default function MembersReport() {
                 <tr className="text-xs uppercase tracking-wider text-slate-500">
                   <th className="py-2.5 pr-4">Name</th>
                   <th className="py-2.5 px-4">Email</th>
-                  <th className="py-2.5 pl-4">Joined</th>
+                  <th className="py-2.5 px-4">Joined</th>
+                  <th className="py-2.5 px-4">Tailor My Resume</th>
+                  <th className="py-2.5 pl-4">Subscription</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {(membersData?.members ?? []).length === 0 ? (
                   <tr>
-                    <td colSpan={3} className="py-6 text-center text-slate-500">
+                    <td colSpan={5} className="py-6 text-center text-slate-500">
                       No members found.
                     </td>
                   </tr>
@@ -737,8 +861,14 @@ export default function MembersReport() {
                         {m.name || "—"}
                       </td>
                       <td className="py-2.5 px-4">{m.email}</td>
-                      <td className="py-2.5 pl-4 text-xs text-slate-600">
+                      <td className="py-2.5 px-4 text-xs text-slate-600">
                         {formatDateTime(m.created_at)}
+                      </td>
+                      <td className="py-2.5 px-4 text-xs">
+                        {resumeText(activityByMember.get(String(m.id)))}
+                      </td>
+                      <td className="py-2.5 pl-4 text-xs">
+                        {subscriptionText(activityByMember.get(String(m.id)))}
                       </td>
                     </tr>
                   ))
