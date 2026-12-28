@@ -3,6 +3,8 @@ import { apiFetch } from "../apiClient";
 
 // Admin: read every open US job from a company career page link, then add the chosen ones to YPropel.
 type Level = "internship" | "entry_level" | "hourly" | "unstated" | "senior";
+// new: not on YPropel yet; saved: was there before; hidden: there, but students can't see it
+type Status = "new" | "saved" | "hidden" | "added" | "failed";
 type FoundJob = {
   id: string;
   title: string;
@@ -10,7 +12,8 @@ type FoundJob = {
   url: string;
   postedAt: number | null;
   level: Level;
-  saved: boolean;
+  status: Status;
+  reason?: string; // why it was not added
 };
 
 const LEVELS: { value: Level; label: string }[] = [
@@ -22,8 +25,15 @@ const LEVELS: { value: Level; label: string }[] = [
 ];
 const STUDENT_LEVELS: Level[] = ["internship", "entry_level", "hourly"];
 const BATCH = 5;
+const STATUS_LABELS: Partial<Record<Status, { text: string; style: string }>> = {
+  added: { text: "Added now", style: "bg-green-100 text-green-800" },
+  saved: { text: "Already on YPropel", style: "bg-gray-100 text-gray-700" },
+  hidden: { text: "On YPropel, but hidden from students", style: "bg-amber-100 text-amber-900" },
+  failed: { text: "Not added", style: "bg-red-100 text-red-800" },
+};
 
 const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+const LOGIN_EXPIRED = "login-expired";
 const plural = (n: number, word: string) => `${n.toLocaleString()} ${word}${n === 1 ? "" : "s"}`;
 
 export default function CareerPageImport({ token }: { token: string }) {
@@ -38,13 +48,15 @@ export default function CareerPageImport({ token }: { token: string }) {
   const [progress, setProgress] = useState("");
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
-  const [skipped, setSkipped] = useState<string[]>([]);
+  const [area, setArea] = useState<"scan" | "import">("scan"); // messages show next to the button that was clicked
   const stop = useRef(false);
 
   async function call(path: string, body: object) {
+    // Read again each time, so logging in from another tab is enough to continue here
+    const login = localStorage.getItem("token") || token;
     const res = await apiFetch(`/admin/career-page/${path}`, {
       method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${login}` },
       body: JSON.stringify(body),
     });
     const data = await res.json().catch(() => null);
@@ -55,6 +67,7 @@ export default function CareerPageImport({ token }: { token: string }) {
           : `The server did not answer properly (HTTP ${res.status}). Please try again.`
       );
     }
+    if (res.status === 401 || (res.status === 403 && /token/i.test(data.error || ""))) throw new Error(LOGIN_EXPIRED);
     if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
     return data;
   }
@@ -67,9 +80,9 @@ export default function CareerPageImport({ token }: { token: string }) {
   function begin(kind: "scan" | "import") {
     stop.current = false;
     setBusy(kind);
+    setArea(kind);
     setError("");
     setMessage("");
-    setSkipped([]);
   }
 
   async function handleScan(e: React.FormEvent) {
@@ -105,8 +118,10 @@ export default function CareerPageImport({ token }: { token: string }) {
         left.insurance && plural(left.insurance, "insurance job"),
         left.undated && `${plural(left.undated, "job")} with no posting date`,
       ].filter(Boolean);
+      const there = [...found.values()].filter((j) => j.status !== "new").length;
       setMessage(
         `${stop.current ? "Stopped. " : ""}Found ${plural(found.size, "US job")}${days ? ` posted in the last ${days} days` : ""}.` +
+          (there ? ` ${there.toLocaleString()} already on YPropel.` : "") +
           (notes.length ? ` Left out: ${notes.join(", ")}.` : "")
       );
     } catch (err: any) {
@@ -117,8 +132,9 @@ export default function CareerPageImport({ token }: { token: string }) {
     }
   }
 
+  const canAdd = (j: FoundJob) => j.status === "new" || j.status === "failed";
   const shown = (jobs || []).filter((j) => levels.includes(j.level));
-  const chosen = shown.filter((j) => !j.saved && !unticked.includes(j.id));
+  const chosen = shown.filter((j) => canAdd(j) && !unticked.includes(j.id));
 
   async function handleImport() {
     if (!company.trim()) {
@@ -130,17 +146,26 @@ export default function CareerPageImport({ token }: { token: string }) {
     let queue = all;
     let added = 0;
     let already = 0;
-    const problems: string[] = [];
+    const problems: { id: string; title: string; reason: string }[] = [];
+    let failed = false;
+    setProgress(`Adding ${plural(all.length, "job")}...`);
     try {
       while (queue.length && !stop.current) {
         setProgress(`Adding jobs: ${all.length - queue.length} of ${all.length} done...`);
         const batch = queue.slice(0, BATCH);
         const data = await call("import", { url: scannedUrl, company, ids: batch });
-        added += data.added;
-        already += data.already;
+        added += data.added.length;
+        already += data.already.length;
         problems.push(...data.skipped);
-        const handled = batch.filter((id) => !data.remaining.includes(id));
-        setJobs((prev) => (prev || []).map((j) => (handled.includes(j.id) ? { ...j, saved: true } : j)));
+        setJobs((prev) =>
+          (prev || []).map((j) => {
+            const problem = data.skipped.find((s: { id: string }) => s.id === j.id);
+            if (problem) return { ...j, status: "failed" as Status, reason: problem.reason };
+            if (data.added.includes(j.id)) return { ...j, status: "added" as Status, reason: undefined };
+            if (data.already.includes(j.id)) return { ...j, status: "saved" as Status, reason: undefined };
+            return j;
+          })
+        );
         queue = [...data.remaining, ...queue.slice(BATCH)];
         if (data.waitMs && queue.length) {
           setProgress(`${all.length - queue.length} of ${all.length} done. The site asked us to slow down, continuing in a moment...`);
@@ -148,14 +173,34 @@ export default function CareerPageImport({ token }: { token: string }) {
         }
       }
     } catch (err: any) {
-      setError(`${err.message} Click the button again to continue with the rest.`);
+      failed = true;
+      setError(err.message === LOGIN_EXPIRED ? LOGIN_EXPIRED : `${err.message} Click the green button again to continue with the rest.`);
     } finally {
-      setMessage(
-        `${stop.current ? "Stopped. " : ""}Added ${plural(added, "job")} to YPropel.` +
-          (already ? ` ${plural(already, "job")} already there.` : "") +
-          (problems.length ? ` ${plural(problems.length, "job")} not added.` : "")
+      if (added || already || !failed) setMessage(
+        `${stop.current ? "Stopped. " : ""}${added && !problems.length ? "✅ " : ""}Added ${plural(added, "job")} to YPropel.` +
+          (already ? ` ${plural(already, "job")} already there before.` : "") +
+          (problems.length ? ` ${plural(problems.length, "job")} not added, see the reasons in the list.` : "")
       );
-      setSkipped(problems);
+      setProgress("");
+      setBusy("");
+    }
+  }
+
+  const saved = shown.filter((j) => j.status === "saved");
+
+  async function handleMoveToTop() {
+    begin("import");
+    setProgress("Moving jobs to the top...");
+    try {
+      const data = await call("move-to-top", { url: scannedUrl, ids: saved.map((j) => j.id) });
+      const rest = saved.length - data.moved.length;
+      setMessage(
+        `Moved ${plural(data.moved.length, "job")} to the top of the YPropel jobs pages.` +
+          (rest ? ` ${plural(rest, "job")} came from another import, so the date was left as it is.` : "")
+      );
+    } catch (err: any) {
+      setError(err.message || "Could not move the jobs.");
+    } finally {
       setProgress("");
       setBusy("");
     }
@@ -165,6 +210,30 @@ export default function CareerPageImport({ token }: { token: string }) {
     setLevels((prev) => (prev.includes(level) ? prev.filter((l) => l !== level) : [...prev, level]));
   const toggleJob = (id: string) =>
     setUnticked((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+
+  const feedback = (
+    <div className="space-y-2">
+      <div role="status" className="text-sm">
+        {progress && <p className="text-indigo-800">{progress}</p>}
+        {message && <p className="font-medium text-emerald-900">{message}</p>}
+      </div>
+      {error && (
+        <p role="alert" className="text-sm font-medium text-red-800 bg-red-50 border border-red-200 rounded p-3">
+          {error === LOGIN_EXPIRED ? (
+            <>
+              Your YPropel login has expired. {area === "import" && "Your list is kept. "}
+              <a href="/main?view=login" target="_blank" rel="noopener noreferrer" className="font-semibold underline">
+                Log in again in a new tab
+              </a>
+              , then come back here and click the same button again.
+            </>
+          ) : (
+            error
+          )}
+        </p>
+      )}
+    </div>
+  );
 
   return (
     <section className="p-4 border rounded bg-emerald-50 mb-8 space-y-3">
@@ -226,22 +295,7 @@ export default function CareerPageImport({ token }: { token: string }) {
         </p>
       </form>
 
-      <div role="status" className="text-sm">
-        {progress && <p className="text-indigo-800">{progress}</p>}
-        {message && <p className="font-medium text-emerald-900">{message}</p>}
-      </div>
-      {error && (
-        <p role="alert" className="text-sm text-red-700">
-          {error}
-        </p>
-      )}
-      {skipped.length > 0 && (
-        <ul className="text-xs text-gray-700 list-disc pl-5">
-          {skipped.slice(0, 20).map((s, i) => (
-            <li key={i}>{s}</li>
-          ))}
-        </ul>
-      )}
+      {area === "scan" && feedback}
 
       {jobs && jobs.length > 0 && (
         <div className="bg-white border rounded p-4 space-y-3">
@@ -288,8 +342,8 @@ export default function CareerPageImport({ token }: { token: string }) {
                 <input
                   type="checkbox"
                   aria-label={`Add ${j.title}`}
-                  checked={!j.saved && !unticked.includes(j.id)}
-                  disabled={j.saved || busy !== ""}
+                  checked={canAdd(j) && !unticked.includes(j.id)}
+                  disabled={!canAdd(j) || busy !== ""}
                   onChange={() => toggleJob(j.id)}
                   className="h-4 w-4 mt-0.5"
                 />
@@ -301,11 +355,18 @@ export default function CareerPageImport({ token }: { token: string }) {
                     {[
                       j.location,
                       j.postedAt && `Posted ${new Date(j.postedAt).toLocaleDateString()}`,
-                      j.saved && "Done or already on YPropel",
                     ]
                       .filter(Boolean)
                       .join(" · ")}
                   </p>
+                  {STATUS_LABELS[j.status] && (
+                    <p className="mt-1 text-xs">
+                      <span className={`inline-block rounded px-2 py-0.5 font-medium ${STATUS_LABELS[j.status]!.style}`}>
+                        {STATUS_LABELS[j.status]!.text}
+                        {j.reason && `: ${j.reason}`}
+                      </span>
+                    </p>
+                  )}
                 </div>
               </li>
             ))}
@@ -317,8 +378,23 @@ export default function CareerPageImport({ token }: { token: string }) {
             disabled={busy !== "" || chosen.length === 0}
             className="bg-green-600 text-white px-6 py-2 rounded font-medium hover:bg-green-700 disabled:opacity-50"
           >
-            {busy === "import" ? "Adding..." : `Add ${plural(chosen.length, "job")} to YPropel`}
+            {busy === "import"
+              ? "Adding..."
+              : shown.length > 0 && !shown.some(canAdd)
+              ? "All these jobs are already on YPropel"
+              : `Add ${plural(chosen.length, "job")} to YPropel`}
           </button>
+          {saved.length > 0 && (
+            <button
+              type="button"
+              onClick={handleMoveToTop}
+              disabled={busy !== ""}
+              className="ml-3 border border-green-700 text-green-800 bg-white px-4 py-2 rounded font-medium hover:bg-green-50 disabled:opacity-50"
+            >
+              Move {plural(saved.length, "saved job")} to the top
+            </button>
+          )}
+          {area === "import" && feedback}
         </div>
       )}
     </section>
