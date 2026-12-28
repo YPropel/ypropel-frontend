@@ -11,6 +11,7 @@ type FoundJob = {
   location: string;
   url: string;
   postedAt: number | null;
+  postedLabel?: string; // when the site only says "Posted 30+ Days Ago"
   level: Level;
   status: Status;
   reason?: string; // why it was not added
@@ -24,6 +25,7 @@ const LEVELS: { value: Level; label: string }[] = [
   { value: "senior", label: "Senior / manager" },
 ];
 const STUDENT_LEVELS: Level[] = ["internship", "entry_level", "hourly"];
+const HOURLY_LEVELS: Level[] = ["hourly", "unstated"];
 const BATCH = 5;
 const STATUS_LABELS: Partial<Record<Status, { text: string; style: string }>> = {
   added: { text: "Added now", style: "bg-green-100 text-green-800" },
@@ -39,10 +41,16 @@ const plural = (n: number, word: string) => `${n.toLocaleString()} ${word}${n ==
 export default function CareerPageImport({ token }: { token: string }) {
   const [url, setUrl] = useState("");
   const [days, setDays] = useState(15);
+  const [hourlyOnly, setHourlyOnly] = useState(false);
   const [scannedUrl, setScannedUrl] = useState("");
+  const [scannedHourly, setScannedHourly] = useState(false);
+  const [perMinute, setPerMinute] = useState(0); // over 0: the site only lets us read this many pages or jobs a minute
+  const [unread, setUnread] = useState<{ start: number; total: number } | null>(null); // set while the list is incomplete
+  const scanned = useRef({ found: new Map<string, FoundJob>(), abroad: 0, undated: 0, insurance: 0, days: 0, hourly: false, partTime: "" });
   const [company, setCompany] = useState("");
   const [jobs, setJobs] = useState<FoundJob[] | null>(null);
   const [levels, setLevels] = useState<Level[]>(STUDENT_LEVELS);
+  const [titleText, setTitleText] = useState(""); // only show jobs with these words in the title
   const [unticked, setUnticked] = useState<string[]>([]);
   const [busy, setBusy] = useState<"" | "scan" | "import">("");
   const [progress, setProgress] = useState("");
@@ -74,7 +82,8 @@ export default function CareerPageImport({ token }: { token: string }) {
 
   // Waits for a busy site, but reacts to Stop right away
   async function pause(ms: number) {
-    for (let t = 0; t < ms && !stop.current; t += 500) await wait(500);
+    const end = Date.now() + ms; // by the clock, because browsers slow timers down in background tabs
+    while (Date.now() < end && !stop.current) await wait(500);
   }
 
   function begin(kind: "scan" | "import") {
@@ -85,31 +94,53 @@ export default function CareerPageImport({ token }: { token: string }) {
     setMessage("");
   }
 
-  async function handleScan(e: React.FormEvent) {
+  function handleScan(e: React.FormEvent) {
     e.preventDefault();
-    const link = url.trim();
-    begin("scan");
     setJobs(null);
     setUnticked([]);
-    setLevels(STUDENT_LEVELS);
-    setProgress("Opening the career page...");
-    const found = new Map<string, FoundJob>();
-    const left = { abroad: 0, undated: 0, insurance: 0 };
-    let start: number | null = 0;
+    setTitleText("");
+    setLevels(hourlyOnly ? HOURLY_LEVELS : STUDENT_LEVELS);
+    setScannedHourly(hourlyOnly);
+    setPerMinute(0);
+    scanned.current = { found: new Map(), abroad: 0, undated: 0, insurance: 0, days, hourly: hourlyOnly, partTime: "" };
+    readList(url.trim(), 0, 0);
+  }
+
+  // Reads the list from the given place, so a stopped or interrupted list can be continued
+  async function readList(link: string, from: number, knownTotal: number) {
+    begin("scan");
+    setUnread(null);
+    setProgress(from ? "Continuing..." : "Opening the career page...");
+    const left = scanned.current;
+    const { found, days } = left;
+    // Jobs added since the list was read keep their label
+    for (const j of jobs || []) if (from && found.has(j.id)) found.set(j.id, j);
+    let start: number | null = from;
+    let total = knownTotal;
+    let filters = "";
     try {
       while (start !== null && !stop.current) {
-        const data: any = await call("scan", { url: link, days, start });
-        if (!found.size) setCompany(data.company);
+        const data: any = await call("scan", { url: link, days, start, hourly: left.hourly, partTime: left.partTime });
+        left.partTime = data.partTime;
+        if (!start) setCompany(data.company);
         setScannedUrl(link);
-        for (const j of data.jobs as FoundJob[]) found.set(j.id, j);
+        setPerMinute(data.perMinute);
+        total = data.total || total; // some sites only give the total with the first page
+        const used = [data.search && `the search "${data.search}"`, data.filters && plural(data.filters, "filter")].filter(Boolean);
+        filters =
+          (used.length ? ` Used ${used.join(" and ")} from your link.` : "") +
+          (data.partTime ? " Only read jobs the company marks as part time." : "");
+        for (const j of data.jobs as FoundJob[]) if (!found.has(j.id)) found.set(j.id, j);
         left.abroad += data.abroad;
         left.undated += data.undated;
         left.insurance += data.insurance;
         start = data.next;
         setJobs([...found.values()]);
-        const read = start !== null && data.total ? ` Read ${start.toLocaleString()} of ${data.total.toLocaleString()} on the site.` : "";
+        const read = start !== null && total ? ` Read ${start.toLocaleString()} of ${total.toLocaleString()} on the site${
+              data.perMinute ? `, at most ${plural(Math.ceil((total - start) / (20 * data.perMinute)), "minute")} left` : ""
+            }.` : "";
         if (start !== null) {
-          setProgress(`${plural(found.size, "job")} found so far.${read}${data.waitMs ? " The site asked us to slow down, continuing in a moment..." : ""}`);
+          setProgress(`${plural(found.size, "job")} found so far.${read}${data.waitMs ? waitText(data) : ""}`);
           if (data.waitMs) await pause(data.waitMs);
         }
       }
@@ -120,20 +151,27 @@ export default function CareerPageImport({ token }: { token: string }) {
       ].filter(Boolean);
       const there = [...found.values()].filter((j) => j.status !== "new").length;
       setMessage(
-        `${stop.current ? "Stopped. " : ""}Found ${plural(found.size, "US job")}${days ? ` posted in the last ${days} days` : ""}.` +
+        `${stop.current ? "Stopped. " : ""}Found ${plural(found.size, "US job")}${days ? ` posted in the last ${days} days` : ""}.${filters}` +
           (there ? ` ${there.toLocaleString()} already on YPropel.` : "") +
           (notes.length ? ` Left out: ${notes.join(", ")}.` : "")
       );
     } catch (err: any) {
       setError(err.message || "Could not read that career page.");
     } finally {
+      if (start !== null && (start > 0 || found.size)) setUnread({ start, total });
       setProgress("");
       setBusy("");
     }
   }
 
+  const waitText = (data: { waitMs: number; perMinute?: number }) =>
+    data.perMinute || perMinute
+      ? ` Workday only allows about ${data.perMinute || perMinute} requests a minute, so this continues in ${Math.ceil(data.waitMs / 1000)} seconds.`
+      : " The site asked us to slow down, continuing in a moment...";
   const canAdd = (j: FoundJob) => j.status === "new" || j.status === "failed";
-  const shown = (jobs || []).filter((j) => levels.includes(j.level));
+  const shown = (jobs || []).filter(
+    (j) => levels.includes(j.level) && j.title.toLowerCase().includes(titleText.trim().toLowerCase())
+  );
   const chosen = shown.filter((j) => canAdd(j) && !unticked.includes(j.id));
 
   async function handleImport() {
@@ -153,7 +191,7 @@ export default function CareerPageImport({ token }: { token: string }) {
       while (queue.length && !stop.current) {
         setProgress(`Adding jobs: ${all.length - queue.length} of ${all.length} done...`);
         const batch = queue.slice(0, BATCH);
-        const data = await call("import", { url: scannedUrl, company, ids: batch });
+        const data = await call("import", { url: scannedUrl, company, ids: batch, hourly: scannedHourly });
         added += data.added.length;
         already += data.already.length;
         problems.push(...data.skipped);
@@ -168,7 +206,7 @@ export default function CareerPageImport({ token }: { token: string }) {
         );
         queue = [...data.remaining, ...queue.slice(BATCH)];
         if (data.waitMs && queue.length) {
-          setProgress(`${all.length - queue.length} of ${all.length} done. The site asked us to slow down, continuing in a moment...`);
+          setProgress(`${all.length - queue.length} of ${all.length} done.${waitText(data)}`);
           await pause(data.waitMs);
         }
       }
@@ -270,6 +308,24 @@ export default function CareerPageImport({ token }: { token: string }) {
               <option value={0}>All open jobs</option>
             </select>
           </div>
+          <div>
+            <label htmlFor="career_kind" className="block font-semibold mb-1">
+              Looking for
+            </label>
+            <select
+              id="career_kind"
+              value={hourlyOnly ? "hourly" : "student"}
+              onChange={(e) => {
+                const hourly = e.target.value === "hourly";
+                setHourlyOnly(hourly);
+                if (hourly) setDays(0); // stores keep the same hourly jobs open for months
+              }}
+              className="border rounded px-3 py-2 bg-white"
+            >
+              <option value="student">Internships, entry level and hourly</option>
+              <option value="hourly">Hourly jobs (stores, restaurants, warehouses)</option>
+            </select>
+          </div>
           <button
             type="submit"
             disabled={busy !== ""}
@@ -290,12 +346,27 @@ export default function CareerPageImport({ token }: { token: string }) {
           )}
         </div>
         <p className="text-xs text-gray-600">
-          US jobs only. Nothing is added until you click the green button. Big companies can take a few minutes with
+          US jobs only. You can filter the list on the company&apos;s site first and paste that link. Nothing is added until you click the green button. Big companies can take a few minutes with
           &quot;All open jobs&quot;.
         </p>
       </form>
 
       {area === "scan" && feedback}
+      {unread && busy === "" && (
+        <div className="text-sm text-amber-900 bg-amber-50 border border-amber-200 rounded p-3 flex flex-wrap items-center gap-3">
+          <span>
+            This list is incomplete: read {unread.start.toLocaleString()}
+            {unread.total ? ` of ${unread.total.toLocaleString()}` : ""} jobs on the site.
+          </span>
+          <button
+            type="button"
+            onClick={() => readList(scannedUrl, unread.start, unread.total)}
+            className="border border-amber-700 bg-white px-3 py-1 rounded font-medium hover:bg-amber-100"
+          >
+            Continue reading
+          </button>
+        </div>
+      )}
 
       {jobs && jobs.length > 0 && (
         <div className="bg-white border rounded p-4 space-y-3">
@@ -327,15 +398,33 @@ export default function CareerPageImport({ token }: { token: string }) {
               ))}
             </div>
           </fieldset>
-          {(levels.includes("senior") || levels.includes("unstated")) && (
-            <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded p-2">
-              YPropel has no job type for these levels, so students will see them under Entry Level.
-            </p>
+          {scannedHourly ? (
+            <p className="text-xs text-gray-700">Every job you add from this list is saved under Hourly Roles.</p>
+          ) : (
+            (levels.includes("senior") || levels.includes("unstated")) && (
+              <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded p-2">
+                YPropel has no job type for senior jobs or jobs with no level in the title, so students will see them under
+                Entry Level.
+              </p>
+            )
           )}
+
+          <div>
+            <label htmlFor="career_title" className="block font-semibold mb-1">
+              Only jobs with these words in the title
+            </label>
+            <input
+              id="career_title"
+              value={titleText}
+              onChange={(e) => setTitleText(e.target.value)}
+              placeholder="For example: stock associate (leave empty for all)"
+              className="w-full border rounded px-3 py-2"
+            />
+          </div>
 
           <ul className="max-h-96 overflow-y-auto border rounded divide-y">
             {shown.length === 0 && (
-              <li className="p-3 text-sm text-gray-600">None of these jobs match the levels ticked above. Tick another level to see them.</li>
+              <li className="p-3 text-sm text-gray-600">No jobs match the levels and title words above.</li>
             )}
             {shown.map((j) => (
               <li key={j.id} className="flex items-start gap-3 p-2.5 text-sm">
@@ -354,7 +443,7 @@ export default function CareerPageImport({ token }: { token: string }) {
                   <p className="text-xs text-gray-600">
                     {[
                       j.location,
-                      j.postedAt && `Posted ${new Date(j.postedAt).toLocaleDateString()}`,
+                      j.postedLabel || (j.postedAt && `Posted ${new Date(j.postedAt).toLocaleDateString()}`),
                     ]
                       .filter(Boolean)
                       .join(" · ")}
@@ -393,6 +482,12 @@ export default function CareerPageImport({ token }: { token: string }) {
             >
               Move {plural(saved.length, "saved job")} to the top
             </button>
+          )}
+          {perMinute > 0 && busy === "" && chosen.length > perMinute && (
+            <p className="text-xs text-gray-700">
+              Workday only allows about {perMinute} requests a minute, so adding {plural(chosen.length, "job")} takes about{" "}
+              {plural(Math.ceil(chosen.length / perMinute), "minute")}. Keep this page open. You can stop and continue any time.
+            </p>
           )}
           {area === "import" && feedback}
         </div>
