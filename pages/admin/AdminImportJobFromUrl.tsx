@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { apiFetch } from "../../apiClient";
+import CareerPageImport from "../../components/CareerPageImport";
 
 type Category = {
   id: number;
@@ -726,6 +727,11 @@ export default function AdminImportJobFromUrl() {
           ← Back to Admin Jobs
         </a>
       </div>
+
+      {/* All jobs from a company career page */}
+      <CareerPageImport token={token || ""} />
+
+      <h2 className="text-xl font-bold mb-3">Or import one job</h2>
 
       {/* Step 1: Paste URL & Extract */}
       <form

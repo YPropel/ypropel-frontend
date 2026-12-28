@@ -158,7 +158,7 @@ export default function CompanyJobImportPage() {
   const [waiting, setWaiting] = useState<[string, string][]>([]); // Workday companies that were busy
   const [lastDryRun, setLastDryRun] = useState(true);
   // Workday sites are slow and often refuse our server, so they can be left out for a quick run
-  const [includeWorkday, setIncludeWorkday] = useState(true);
+  const [includeWorkday, setIncludeWorkday] = useState(false); // Workday blocks quick imports from our server
 
   // retryList: run only these busy Workday companies again
   async function run(dryRun: boolean, retryList?: [string, string][]) {
@@ -278,7 +278,7 @@ export default function CompanyJobImportPage() {
       <label className="block mb-4">
         <input type="checkbox" checked={includeWorkday} disabled={running} className="mr-2"
           onChange={(e) => { setIncludeWorkday(e.target.checked); setStartAt(0); setSummary(null); setMessage(""); }} />
-        Include Workday companies (most banks, hospitals and big manufacturers; slower, and Workday is often busy)
+        Include Workday companies (usually refused by Workday from our server; use the slow Workday import below instead)
       </label>
       <div className="flex gap-3 mb-4">
         <button onClick={() => run(true)} disabled={running}
