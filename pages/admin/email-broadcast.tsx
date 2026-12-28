@@ -12,6 +12,18 @@ interface BroadcastResult {
   total: number;
 }
 
+interface PipelinePillar {
+  slug: string;
+  label: string;
+  short_label?: string;
+}
+
+interface PipelineAudience {
+  total: number;
+  unsubscribed: number;
+  willReceive: number;
+}
+
 export default function AdminEmailBroadcastPage() {
   const router = useRouter();
 
@@ -23,6 +35,10 @@ export default function AdminEmailBroadcastPage() {
   const [isSending, setIsSending] = useState(false);
   const [result, setResult] = useState<BroadcastResult | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [pillars, setPillars] = useState<PipelinePillar[]>([]);
+  const [pipelineSlug, setPipelineSlug] = useState("");
+  const [audience, setAudience] = useState<PipelineAudience | null>(null);
+  const [testMessage, setTestMessage] = useState<string | null>(null);
 
   // Check if user is admin using localStorage role
   useEffect(() => {
@@ -36,6 +52,45 @@ export default function AdminEmailBroadcastPage() {
     }
   }, []);
 
+  useEffect(() => {
+    if (!isAdmin) return;
+    apiFetch("/pipeline-pillars")
+      .then((res) => (res.ok ? res.json() : []))
+      .then((data) => setPillars(Array.isArray(data) ? data : []))
+      .catch(() => setPillars([]));
+  }, [isAdmin]);
+
+  // Count who a pipeline email would reach before anything is sent
+  useEffect(() => {
+    setAudience(null);
+    setError(null);
+    if (!pipelineSlug) return;
+
+    let cancelled = false;
+    apiFetch(
+      `/admin/email/pipeline-audience?slug=${encodeURIComponent(pipelineSlug)}`,
+      { headers: { Authorization: `Bearer ${localStorage.getItem("token")}` } }
+    )
+      .then(async (res) => {
+        if (!res.ok) throw new Error();
+        const data = await res.json();
+        if (!cancelled) setAudience(data);
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setError(
+            "Could not count this pipeline's members. Log in again, or check that the backend update is live."
+          );
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [pipelineSlug]);
+
+  const selectedPillar = pillars.find((p) => p.slug === pipelineSlug);
+  const pipelineName = selectedPillar?.short_label || selectedPillar?.label || "";
+
   const parsedRecipients = recipientEmails
     .split(/[\s,;<>"]+/)
     .map((email) => email.trim())
@@ -47,9 +102,9 @@ export default function AdminEmailBroadcastPage() {
       ? `${subject.trim()} [Job #${cleanJobId}]`
       : subject.trim();
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const sendEmail = async (isTest: boolean) => {
     setError(null);
+    setTestMessage(null);
     setResult(null);
 
     if (!subject.trim() || !htmlBody.trim()) {
@@ -68,10 +123,29 @@ export default function AdminEmailBroadcastPage() {
       return;
     }
 
+    if (!isTest) {
+      if (pipelineSlug && !audience) {
+        setError("Wait until the number of pipeline members is shown.");
+        return;
+      }
+      const who = pipelineSlug
+        ? `${audience?.willReceive} ${pipelineName} pipeline member(s)`
+        : parsedRecipients.length > 0
+        ? `${parsedRecipients.length} specific recipient(s)`
+        : "ALL opted-in YPropel members";
+      if (!window.confirm(`Send "${previewSubject}" to ${who}?`)) return;
+    }
+
+    const path = isTest
+      ? "/admin/email/broadcast-test"
+      : pipelineSlug
+      ? "/admin/email/pipeline-broadcast"
+      : "/admin/email/broadcast";
+
     try {
       setIsSending(true);
 
-      const res = await apiFetch("/admin/email/broadcast", {
+      const res = await apiFetch(path, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -81,7 +155,11 @@ export default function AdminEmailBroadcastPage() {
           subject,
           htmlBody,
           ...(cleanJobId ? { jobId: cleanJobId } : {}),
-          ...(parsedRecipients.length > 0 ? { recipientEmails: parsedRecipients } : {}),
+          ...(pipelineSlug
+            ? { pipelineSlug }
+            : parsedRecipients.length > 0
+            ? { recipientEmails: parsedRecipients }
+            : {}),
         }),
       });
 
@@ -91,12 +169,22 @@ export default function AdminEmailBroadcastPage() {
       }
 
       const data = await res.json();
-      setResult(data);
+      if (isTest) {
+        if (data.sent !== 1) throw new Error("The test email could not be sent.");
+        setTestMessage("Test sent to your own email. Check your inbox.");
+      } else {
+        setResult(data);
+      }
     } catch (err: any) {
       setError(err.message || "Unexpected error while sending broadcast.");
     } finally {
       setIsSending(false);
     }
+  };
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    sendEmail(false);
   };
 
   if (isAdmin === null) {
@@ -148,7 +236,9 @@ export default function AdminEmailBroadcastPage() {
       <main className="max-w-5xl mx-auto px-4 py-8">
         <h1 className="text-2xl font-bold text-blue-900">Send Broadcast Email</h1>
         <p className="mt-1 text-sm text-gray-600">
-          {parsedRecipients.length > 0
+          {pipelineSlug
+            ? `Pipeline mode: this will send ONLY to ${pipelineName} pipeline members who have not unsubscribed.`
+            : parsedRecipients.length > 0
             ? `Targeted mode: this will send ONLY to the ${parsedRecipients.length} email(s) listed below.`
             : "Broadcast mode: this will email all users who have marketing emails enabled. An unsubscribe link will be added automatically."}
         </p>
@@ -157,13 +247,43 @@ export default function AdminEmailBroadcastPage() {
           onSubmit={handleSubmit}
           className="mt-6 bg-white rounded-xl shadow-sm border border-gray-200 p-6 space-y-4"
         >
+          <div>
+            <label
+              htmlFor="pipeline"
+              className="block text-sm font-medium text-gray-700 mb-1"
+            >
+              Send to a pipeline (Optional)
+            </label>
+            <select
+              id="pipeline"
+              className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-blue-900"
+              value={pipelineSlug}
+              onChange={(e) => setPipelineSlug(e.target.value)}
+            >
+              <option value="">No pipeline (use the box below, or all members)</option>
+              {pillars.map((p) => (
+                <option key={p.slug} value={p.slug}>
+                  {p.short_label || p.label}
+                </option>
+              ))}
+            </select>
+            {audience && (
+              <p className="mt-1 text-xs text-gray-600">
+                <strong>{audience.willReceive}</strong> will get this email.{" "}
+                {audience.total} are in this pipeline and {audience.unsubscribed}{" "}
+                unsubscribed.
+              </p>
+            )}
+          </div>
+
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             <div className="md:col-span-2">
               <label className="block text-sm font-medium text-gray-700 mb-1">
                 Specific Recipients (Optional — leave blank to send to all opted-in members)
               </label>
               <textarea
-                className="w-full min-h-[76px] rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-blue-900"
+                className="w-full min-h-[76px] rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-blue-900 disabled:bg-gray-100"
+                disabled={Boolean(pipelineSlug)}
                 value={recipientEmails}
                 onChange={(e) => setRecipientEmails(e.target.value)}
                 placeholder="Paste comma- or newline-separated emails (e.g. candidate1@email.com, candidate2@email.com)"
@@ -226,6 +346,12 @@ export default function AdminEmailBroadcastPage() {
             </div>
           )}
 
+          {testMessage && (
+            <div className="text-sm text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-lg px-3 py-2">
+              {testMessage}
+            </div>
+          )}
+
           {result && (
             <div className="text-sm text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-lg px-3 py-2">
               Email broadcast completed. Sent: <strong>{result.sent}</strong>, Skipped (already sent):{" "}
@@ -236,25 +362,41 @@ export default function AdminEmailBroadcastPage() {
 
           <div className="flex items-center justify-between pt-2">
             <p className="text-xs text-gray-500">
-              {parsedRecipients.length > 0
+              {pipelineSlug
+                ? `✅ Sending only to the ${pipelineName} pipeline.`
+                : parsedRecipients.length > 0
                 ? `✅ Sending only to ${parsedRecipients.length} specified recipient(s).`
                 : "⚠️ Leave Specific Recipients blank ONLY if you intend to email all members."}
             </p>
-            <button
-              type="submit"
-              disabled={isSending}
-              className={`inline-flex items-center px-4 py-2 rounded-lg text-sm font-semibold text-white ${
-                isSending
-                  ? "bg-gray-400 cursor-not-allowed"
-                  : "bg-blue-900 hover:bg-blue-950"
-              }`}
-            >
-              {isSending
-                ? "Sending…"
-                : parsedRecipients.length > 0
-                ? `Send to ${parsedRecipients.length} recipient(s)`
-                : "Send broadcast"}
-            </button>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => sendEmail(true)}
+                disabled={isSending}
+                className="inline-flex items-center px-4 py-2 rounded-lg text-sm font-semibold text-blue-900 border border-blue-900 hover:bg-blue-50 disabled:opacity-50"
+              >
+                Send me a test
+              </button>
+              <button
+                type="submit"
+                disabled={isSending || Boolean(pipelineSlug && !audience)}
+                className={`inline-flex items-center px-4 py-2 rounded-lg text-sm font-semibold text-white ${
+                  isSending
+                    ? "bg-gray-400 cursor-not-allowed"
+                    : "bg-blue-900 hover:bg-blue-950"
+                }`}
+              >
+                {isSending
+                  ? "Sending…"
+                  : pipelineSlug
+                  ? audience
+                    ? `Send to ${audience.willReceive} pipeline member(s)`
+                    : "Counting members…"
+                  : parsedRecipients.length > 0
+                  ? `Send to ${parsedRecipients.length} recipient(s)`
+                  : "Send broadcast"}
+              </button>
+            </div>
           </div>
         </form>
       </main>
