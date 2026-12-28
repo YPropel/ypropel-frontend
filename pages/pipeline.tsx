@@ -46,6 +46,7 @@ interface PipelineMember {
   photo_url?: string;
   resume_url?: string;
   resumeUrl?: string;
+  has_resume?: boolean;
   pipeline_opt_in?: boolean;
   pipelineOptIn?: boolean;
   include_in_pipelines?: boolean;
@@ -163,6 +164,8 @@ export default function EmployerPipelinePage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [isSignedIn, setIsSignedIn] = useState(false);
+  const [isPreview, setIsPreview] = useState(false);
+  const [namesHidden, setNamesHidden] = useState(false);
   const [addingMemberId, setAddingMemberId] = useState<string | number | null>(
     null
   );
@@ -347,8 +350,10 @@ export default function EmployerPipelinePage() {
       setLoading(true);
       setError(null);
       try {
+        const token = localStorage.getItem("token");
         const res = await apiFetch("/users/pipeline-candidates", {
           method: "GET",
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
         });
         if (!res.ok) {
           throw new Error("Could not load opted-in pipeline members.");
@@ -364,6 +369,10 @@ export default function EmployerPipelinePage() {
 
         if (active) {
           setMembers(list.filter(isOptedInToPipeline));
+          setIsPreview(data?.access === "preview");
+          setNamesHidden(
+            data?.access === "employer" && list.every((m) => !("name" in m))
+          );
         }
       } catch (err) {
         console.error("Error loading pipeline candidates:", err);
@@ -481,6 +490,12 @@ export default function EmployerPipelinePage() {
           currentPath
         )}`
       );
+      return;
+    }
+
+    // Preview cards have no real member id, so there is nobody to save yet
+    if (isPreview) {
+      router.push("/CreateCompany?role=employer");
       return;
     }
 
@@ -768,6 +783,49 @@ export default function EmployerPipelinePage() {
             </div>
           </div>
 
+          {!loading && !error && isPreview && (
+            <div className="rounded-xl border border-blue-200 bg-blue-50 p-4 text-sm text-blue-900">
+              Candidate names and resumes are private.{" "}
+              {isSignedIn ? (
+                <>
+                  <Link
+                    href="/CreateCompany?role=employer"
+                    className="font-semibold underline"
+                  >
+                    Create a company profile
+                  </Link>{" "}
+                  to save candidates and see who they are. If you already have one,{" "}
+                  <Link
+                    href="/main?view=login"
+                    className="font-semibold underline"
+                  >
+                    log in again
+                  </Link>
+                  .
+                </>
+              ) : (
+                <>
+                  Employers can{" "}
+                  <Link
+                    href="/main?view=login"
+                    className="font-semibold underline"
+                  >
+                    log in
+                  </Link>{" "}
+                  to save candidates and see who they are.
+                </>
+              )}
+            </div>
+          )}
+
+          {!loading && !error && namesHidden && (
+            <div className="rounded-xl border border-blue-200 bg-blue-50 p-4 text-sm text-blue-900">
+              Save a candidate to see their name and resume, up to{" "}
+              {FREE_POOL_CANDIDATE_LIMIT} per pool. The Pipeline &amp; Recruiting
+              Plan shows every name and resume.
+            </div>
+          )}
+
           {loading ? (
             <div className="rounded-xl border border-gray-200 bg-white p-8 text-center text-sm text-gray-600">
               Loading opted-in pipeline members...
@@ -815,7 +873,11 @@ export default function EmployerPipelinePage() {
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {filteredMembers.map((member) => {
                 const displayName =
-                  member.name || member.full_name || "YPropel Member";
+                  member.name ||
+                  member.full_name ||
+                  (isPreview || namesHidden
+                    ? "Private Candidate"
+                    : "YPropel Member");
                 const subtitle = member.title || member.headline || "";
                 const majorLabel = String(
                   member.major_other || member.major || ""
@@ -926,7 +988,13 @@ export default function EmployerPipelinePage() {
                         </a>
                       ) : (
                         <span className="text-xs text-gray-400">
-                          Resume shared inside profile
+                          {isPreview
+                            ? "Resume visible to employers"
+                            : member.has_resume
+                            ? namesHidden
+                            ? "Save to see name and resume"
+                            : "Save candidate to view resume"
+                            : "No resume uploaded yet"}
                         </span>
                       )}
 

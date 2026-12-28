@@ -63,8 +63,8 @@ const [circleMessages, setCircleMessages] = useState<{ [circleId: number]: Circl
 const [newMessage, setNewMessage] = useState<string>("");
 const router = useRouter(); 
 const [userSearchQuery, setUserSearchQuery] = useState("");
-const [searchResults, setSearchResults] = useState<{ id: number; name: string; email: string }[]>([]);
-const [selectedUsersToAdd, setSelectedUsersToAdd] = useState<{ id: number; name: string; email: string }[]>([]);
+const [searchResults, setSearchResults] = useState<{ id: number; name: string; university?: string }[]>([]);
+const [selectedUsersToAdd, setSelectedUsersToAdd] = useState<{ id: number; name: string; university?: string }[]>([]);
 const [showDropdownForCircle, setShowDropdownForCircle] = useState<number | null>(null);
 const [userId, setUserId] = useState<number | null>(null);
 const [searchQuery, setSearchQuery] = useState("");
@@ -1158,7 +1158,7 @@ const topTopics = [...discussionTopics].sort((a, b) => b.likes - a.likes).slice(
             <div className="mb-4 flex gap-4">
             <input
               type="text"
-              placeholder="Search by owner email"
+              placeholder="Search by owner's full email"
               className="flex-grow p-2 border rounded"
               value={ownerEmailSearch}
               onChange={(e) => setOwnerEmailSearch(e.target.value)}
@@ -1218,7 +1218,7 @@ const topTopics = [...discussionTopics].sort((a, b) => b.likes - a.likes).slice(
           type="text"
           value={searchQuery}
           onChange={handleSearchChange}
-          placeholder="Search users..."
+          placeholder="Search by name or full email..."
           className="p-1 border rounded text-sm w-full"
         />
         <ul className="mt-1 border rounded bg-white max-h-32 overflow-y-auto">
@@ -1228,7 +1228,8 @@ const topTopics = [...discussionTopics].sort((a, b) => b.likes - a.likes).slice(
               onClick={() => handleAddMember(user.id, id)}
               className="px-2 py-1 cursor-pointer hover:bg-gray-100 text-sm"
             >
-              {user.name} ({user.email})
+              {user.name}
+              {user.university ? ` (${user.university})` : ""}
             </li>
           ))}
         </ul>

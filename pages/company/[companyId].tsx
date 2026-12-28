@@ -399,6 +399,7 @@ const CompanyDetailsPage = () => {
         if (matched) {
           setViewingMember({
             ...matched,
+            email: fallbackMember.email,
             resume_url: matched.resume_url || app.resume_url,
           });
           return;
